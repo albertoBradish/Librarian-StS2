@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "recommended_version": "1.4.11",
+  "recommended_version": "2.0.0",
   "migration_date": "2026-09-27",
   "versions": [
     {
@@ -357,6 +357,17 @@
       "tag_commit": "a888676a93373a69d2a44ebd78cc8ebfbdcb966c",
       "published_at": "2026-11-25T16:05:37Z",
       "downloaded_sha256_verified": true
+    },
+    {
+      "version": "2.0.0",
+      "tag": "v2.0.0",
+      "url": "https://github.com/albertoBradish/Librarian-StS2/releases/tag/v2.0.0",
+      "provenance": "release-history/2.0.0.json",
+      "status": "published",
+      "source_kind": "matching_current_public_source",
+      "tag_commit": "aaf07da653554bf9243a3d896931fef4a88ea984",
+      "published_at": "2026-12-25T00:54:16Z",
+      "downloaded_sha256_verified": true
     }
   ],
   "unavailable": [
@@ -392,8 +403,8 @@
     }
   ],
   "verification": "release-history/verification.json",
-  "published_release_count": 32,
-  "recommended_tag": "v1.4.11",
+  "published_release_count": 33,
+  "recommended_tag": "v2.0.0",
   "recommended_channel": "unified",
   "recommended_beta_version": "1.2.0-beta12",
   "recommended_beta_tag": "v1.2.0-beta12",

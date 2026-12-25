@@ -1,0 +1,211 @@
+{
+  "schema_version": 1,
+  "version": "2.0.0",
+  "tag": "v2.0.0",
+  "channel": "unified",
+  "mod_id": "Librarian",
+  "source_kind": "matching_current_public_source",
+  "source_commit": "aaf07da653554bf9243a3d896931fef4a88ea984",
+  "license": "LicenseRef-Librarian-Personal-Use-1.0",
+  "open_source": false,
+  "active_cards": 91,
+  "game_targets": [
+    {
+      "version": "0.111.1",
+      "commit": "cc1f9462",
+      "branch": "public"
+    },
+    {
+      "version": "0.115.0",
+      "commit": "5b7e59a8",
+      "branch": "public-beta"
+    }
+  ],
+  "dependencies": {
+    "STS2-RitsuLib": "0.6.23"
+  },
+  "minimum_ritsulib_by_game": {
+    "0.111.1": "0.6.23",
+    "0.115.0": "0.6.23"
+  },
+  "layout": "native-per-game",
+  "artifacts_by_game": {
+    "0.111.1": [
+      {
+        "name": "Librarian.dll",
+        "bytes": 1355776,
+        "sha256": "e6d581228352c3d47f2f16bd333a119e50d79658e94180780f350c897812bbb2"
+      },
+      {
+        "name": "Librarian.json",
+        "bytes": 422,
+        "sha256": "88334e7b50f09830cf3bc8c3bf3ef4bfbd2023c3ebeb735699f2dbe95d8de8bf"
+      },
+      {
+        "name": "Librarian.pck",
+        "bytes": 183111236,
+        "sha256": "f2feb3b16de64314c5419b421f1f43168dd614c4f487d8459d5b785d8f4c5672"
+      }
+    ],
+    "0.115.0": [
+      {
+        "name": "Librarian.dll",
+        "bytes": 1375744,
+        "sha256": "0eab8cc46111056e1cc15f227bfb4e6a6f0b40ec1ac77d7c1ce6bea97fe71321"
+      },
+      {
+        "name": "Librarian.json",
+        "bytes": 422,
+        "sha256": "f593907202689fe02fa4ff6729aaba84475e7c625a01a8eb4441554196a8ef6b"
+      },
+      {
+        "name": "Librarian.pck",
+        "bytes": 183111236,
+        "sha256": "f2feb3b16de64314c5419b421f1f43168dd614c4f487d8459d5b785d8f4c5672"
+      }
+    ]
+  },
+  "installation": {
+    "public": {
+      "game_version": "0.111.1",
+      "files": {
+        "0.111.1-Librarian.dll": "mods/Librarian/Librarian.dll",
+        "0.111.1-Librarian.json": "mods/Librarian/Librarian.json",
+        "Librarian.pck": "mods/Librarian/Librarian.pck"
+      }
+    },
+    "public-beta": {
+      "game_version": "0.115.0",
+      "files": {
+        "0.115.0-Librarian.dll": "mods/Librarian/Librarian.dll",
+        "0.115.0-Librarian.json": "mods/Librarian/Librarian.json",
+        "Librarian.pck": "mods/Librarian/Librarian.pck"
+      }
+    }
+  },
+  "steam": {
+    "item_id": "3801958367",
+    "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3801958367",
+    "version": "2.0.0",
+    "server_verified": true,
+    "branches": [
+      "public",
+      "public-beta"
+    ],
+    "manifests": {
+      "public": "6083155233353453092",
+      "public-beta": "1358306582645895281"
+    },
+    "subscriber_files_verified": true,
+    "moderation_pending": false
+  },
+  "github": {
+    "url": "https://github.com/albertoBradish/Librarian-StS2/releases/tag/v2.0.0",
+    "release_id": 496777353,
+    "published_at": "2026-12-25T00:54:16Z",
+    "downloaded_sha256_verified": true,
+    "assets": [
+      {
+        "name": "0.111.1-Librarian.dll",
+        "bytes": 1355776,
+        "sha256": "e6d581228352c3d47f2f16bd333a119e50d79658e94180780f350c897812bbb2"
+      },
+      {
+        "name": "0.111.1-Librarian.json",
+        "bytes": 422,
+        "sha256": "88334e7b50f09830cf3bc8c3bf3ef4bfbd2023c3ebeb735699f2dbe95d8de8bf"
+      },
+      {
+        "name": "0.115.0-Librarian.dll",
+        "bytes": 1375744,
+        "sha256": "0eab8cc46111056e1cc15f227bfb4e6a6f0b40ec1ac77d7c1ce6bea97fe71321"
+      },
+      {
+        "name": "0.115.0-Librarian.json",
+        "bytes": 422,
+        "sha256": "f593907202689fe02fa4ff6729aaba84475e7c625a01a8eb4441554196a8ef6b"
+      },
+      {
+        "name": "ASSET-LICENSE.md",
+        "bytes": 2175,
+        "sha256": "e8f1556339c2a8046b3003c76f97baca40f18e6bcc192929dafade70ea5b9256"
+      },
+      {
+        "name": "INSTALL-MAP.json",
+        "bytes": 514,
+        "sha256": "3a0513d4517bfd203bef5b32869c8b0c9d070e1ae3c78399adee442d964710f6"
+      },
+      {
+        "name": "INSTALL.txt",
+        "bytes": 1576,
+        "sha256": "30afbb01ada64fa222e801510e4c1b7d09c236b29847bbdd0b6c9a52c1201163"
+      },
+      {
+        "name": "LICENSE",
+        "bytes": 5467,
+        "sha256": "bc6b309c66077f1b4ece6e118dd6916478ec297f644ae15ea62b5f319bc16fb9"
+      },
+      {
+        "name": "Librarian.pck",
+        "bytes": 183111236,
+        "sha256": "f2feb3b16de64314c5419b421f1f43168dd614c4f487d8459d5b785d8f4c5672"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "bytes": 1487,
+        "sha256": "d7d4390426591c6a0a982924ee77fece9767a1c58390127b8ed97bb23e00d61c"
+      },
+      {
+        "name": "THIRD-PARTY-NOTICES.md",
+        "bytes": 3303,
+        "sha256": "13d827eef95d078c19bbad7021d4215b851dd3ff30ef2795c7c968dd3bf1c0d5"
+      },
+      {
+        "name": "licenses-Alchyr-Template-MIT.txt",
+        "bytes": 1035,
+        "sha256": "1847e0e0698142ed4347c1441a9fa81c8fbddd44b1d8bbcd5e3647f991759d7f"
+      },
+      {
+        "name": "licenses-BaseLib-MIT.txt",
+        "bytes": 1035,
+        "sha256": "1847e0e0698142ed4347c1441a9fa81c8fbddd44b1d8bbcd5e3647f991759d7f"
+      },
+      {
+        "name": "licenses-Godot-MIT.txt",
+        "bytes": 1149,
+        "sha256": "b0435e3b3e4e55238f05f4b306f30524a1b2e20147810d436eaa554fa6855c80"
+      },
+      {
+        "name": "licenses-Harmony-MIT.txt",
+        "bytes": 1073,
+        "sha256": "a5883d0c45eb7e176d3d1631220e7f96e958e37064773d40245ae6db560bbd6d"
+      },
+      {
+        "name": "licenses-RitsuLib-MIT.txt",
+        "bytes": 1060,
+        "sha256": "d868e9a7032f0bf2164aa9f1191ba55140240fde3dea667be62089481996ce01"
+      },
+      {
+        "name": "licenses-sources.json",
+        "bytes": 1360,
+        "sha256": "69850e44c17993f6b43703008d0ebe2c0e158d4f47dedea2e0ae0bc4ad309566"
+      },
+      {
+        "name": "licenses-template-assets.json",
+        "bytes": 196,
+        "sha256": "ba2321ecd139c5202b261ccab8b735a67c2352c20cdb3ca29b6f30c2c3c01a62"
+      }
+    ]
+  },
+  "validation": {
+    "source_sha256": "8be135c506a25e94cd33eb735e9d8e051855e872831b236910fdf83ce46c8e8f",
+    "complete_final_runtime_logs": 8,
+    "real_multiplayer_reconnect_verified": false,
+    "public_source_ci": "https://github.com/albertoBradish/Librarian-StS2/actions/runs/51697284980",
+    "ritsulib_tested": [
+      "0.6.23",
+      "0.6.26"
+    ],
+    "restored_installations_sha256_verified": true
+  }
+}

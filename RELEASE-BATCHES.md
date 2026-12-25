@@ -4,6 +4,12 @@ V2.0.0 支持正式版 0.111.1 和公开测试版 0.115.0。两个分支使用�
 
 V2.0.0 uses two native builds with a shared resource pack. Both require RitsuLib 0.6.23 or later. [File identities](release-metadata.json) · [Release index](release-history.json)
 
+[GitHub Release](https://github.com/albertoBradish/Librarian-StS2/releases/tag/v2.0.0) · [V2.0.0 下载与校验记录 / Download verification](release-history/2.0.0.json)
+
+已回读全部 18 个附件。按两个分支分别还原的 DLL、JSON 和 PCK 均与工坊发布文件一致。
+
+All 18 assets were downloaded and verified. Each branch's three installed files match the corresponding Workshop release.
+
 ## Previous releases / 以往版本
 
 [V1.4.11](release-history/1.4.11.json) 适配游戏 Beta 0.114.0。This historical version uses the previous loader layout.
@@ -15,7 +21,7 @@ V1.4.10 is available on Steam and GitHub. This release fixes imported card effec
 ## V1.4.0 历史记录
 
 
-## 2026-10-19 当前统一源码 / Current unified source
+### 2026-10-19 统一源码 / Unified source at V1.4.0
 
 `main` 维护 V1.4.0 的白名单自有源码与生产资源，统一支持固定游戏 0.107.1／0.111.0，RitsuLib 0.6.4 单前置。本次合并 V1.3.11／V1.3.12 未发布内容，采用 V1.4.0 最终卡牌规则、双语文案与已批准卡图。对应 GitHub Release 为 `v1.4.0`，六文件及安装映射、校验值见发行附件和 `release-metadata.json`。
 
