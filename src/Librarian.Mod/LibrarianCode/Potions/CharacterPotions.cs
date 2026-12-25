@@ -33,12 +33,7 @@ public sealed class ClarityPotion : LibrarianPotion
     protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Waves", 9m)];
     protected override IEnumerable<IHoverTip> AdditionalHoverTips => [LibrarianHoverTips.Tip("WAVES")];
     protected override Task OnUse(PlayerChoiceContext context, Creature? target)
-    {
-        var session = LibrarianRuntime.Get(Owner);
-        session.Waves.Add(checked((int)DynamicVars["Waves"].BaseValue));
-        LibrarianRuntime.VerifyBlock(session);
-        return Task.CompletedTask;
-    }
+        => LibrarianRuntime.GainWaves(LibrarianRuntime.Get(Owner), context, DynamicVars["Waves"].IntValue);
 }
 
 public sealed class FluidForbiddenFruit : LibrarianPotion

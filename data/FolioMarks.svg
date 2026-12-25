@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="512" viewBox="0 0 1024 512">
+  <defs>
+    <linearGradient id="fire" x2=".9" y2=".7" gradientUnits="objectBoundingBox"><stop stop-color="#a93225"/><stop offset=".52" stop-color="#ed5327"/><stop offset="1" stop-color="#ffce62"/></linearGradient>
+    <linearGradient id="wave" x1="0" y1="1" x2=".8" y2="0"><stop stop-color="#12364a"/><stop offset=".45" stop-color="#247285"/><stop offset=".8" stop-color="#53b9bc"/><stop offset="1" stop-color="#c6f4df"/></linearGradient>
+    <linearGradient id="paper" x2=".9" y2="1"><stop stop-color="#fff1c9"/><stop offset=".6" stop-color="#dac390"/><stop offset="1" stop-color="#ab8056"/></linearGradient>
+    <linearGradient id="cover" x2=".65" y2="1"><stop stop-color="#477785"/><stop offset=".55" stop-color="#274752"/><stop offset="1" stop-color="#192e39"/></linearGradient>
+    <linearGradient id="leaf" x2=".4" y2="1"><stop stop-color="#dcdf90"/><stop offset=".45" stop-color="#9cbd65"/><stop offset="1" stop-color="#446b48"/></linearGradient>
+  </defs>
+  <!-- Burning quill. The unbroken cream edge reads in the direction of travel. -->
+  <g>
+    <path fill="#652b38" d="M5 178q49-3 66-42-29 17-50 8 42-18 61-62-2 27-14 39 44-12 75-66-3 28-19 48 55-18 91-44-14 28-39 47 34-2 71-20-21 43-64 64-58 26-114 13z"/>
+    <path fill="url(#fire)" d="M7 174q57-5 81-51l-16 9q20-35 53-59-9 24-24 40 42-13 91-44-9 22-33 43 39 0 80-18-38 48-98 63-57 14-88 0z"/>
+    <path fill="#ffb13f" d="M53 158q39-12 60-35l-11 17q34-9 63-36l-9 17q32-1 65-19-33 34-79 44z"/>
+    <path fill="#fff4b7" d="M56 169q74-38 170-60-62 30-118 44z"/>
+    <path fill="#ff753a" d="M36 118q20-22 29-43-1 30-22 40zm49-26q11-27 29-42-8 23-29 42z"/>
+  </g>
+  <!-- A pierced binder's needle with a beveled steel shaft and a brass eye. -->
+  <g transform="translate(256 0)">
+    <path fill="#2c3440" d="M5 132q-3-15 19-18l70 3 148 9 10 2-13 3-148 7-68 3Q8 143 5 132z"/>
+    <path fill="#96b6bd" d="m44 120 47 1 151 7-181 5z"/>
+    <path fill="#edf5e2" d="m50 120 43-1 141 8-146 1z"/>
+    <path fill="#ddb875" fill-rule="evenodd" d="M5 130q-1-12 19-13l56 3-19 13-38 5q-16 2-18-8zm10-1q0 4 8 3l31-6-31-2q-8 1-8 5z"/>
+    <path fill="#fff0ba" d="M8 125q7-9 25-7l27 2-22 2q-18-2-30 3z"/>
+  </g>
+  <!-- A breaking wave, transparent inside the curl. -->
+  <g transform="translate(512 0)">
+    <path fill="#173846" d="M0 207q59-11 88-60l24-48q26-54 70-59 44-8 61 21-30-9-44 9-14 17-3 34 10 13 27 7-7 32-40 36-14 22 7 44 14 16 52 24-62 12-90-4-41 14-85 5z"/>
+    <path fill="url(#wave)" d="M5 205q62-14 91-63l24-46q26-48 64-51 30-5 47 10-29-3-42 21-13 27 14 40-12 20-40 17-13 26-2 44 18 30 57 34-39 3-65-10-48 16-86 6z"/>
+    <path fill="#baf0dc" d="M47 194q41-18 60-52l25-50q21-41 56-44 22-3 35 5-27 1-43 22-16 25-3 44 8 10 20 7-19 16-36 3-14-13-9-29-11 5-24 27-35 59-81 67z"/>
+    <path fill="#eefbdc" d="M124 114q22-59 62-63 14-2 24 0-45 8-56 47 4-20-2-18-11 5-28 34zm42 2q4 15 20 15-18 8-20-15z"/>
+    <path fill="#2e8193" d="M24 208q54-4 82-27 17-14 29-34-8 35-33 49-25 14-78 12z"/>
+    <path fill="#88ccbe" d="M140 160q2 34 35 48-43-10-35-48z"/>
+    <path fill="#d0f3e2" d="M191 35q12-17 24-12 2 7-12 8zM221 87q10-13 17-8-3 8-17 8zM171 38q2-11 9-13 3 7-9 13z"/>
+  </g>
+  <!-- Split, hooked contact stroke. -->
+  <g transform="translate(768 0)">
+    <path fill="#8d3433" d="m25 232 78-119-37 18 64-54-7-34 22 28 56-49-28 54 37-15-45 44 59-10-74 33-30 61 4-34z"/>
+    <path fill="#ff9140" d="m35 220 86-120-29 11 43-33-6-19 18 22 40-42-25 51 28-13-39 35 40-5-51 22-17 33 4-26z"/>
+    <path fill="#fff4bf" d="m47 210 90-115 39-38-27 44 19-6-25 21-10 21 1-14z"/>
+  </g>
+  <!-- Guard leaf and cover. Both hinge at their lower left inside the fan. -->
+  <g transform="translate(0 256)">
+    <path fill="#4e4037" d="m40 216 12-151q58-12 125-40l34 4-13 171q-62 8-136 38z"/>
+    <path fill="#ae8b60" d="M47 215 60 70q66-15 125-39l19 2-13 162q-68 12-133 35z"/>
+    <path fill="url(#paper)" d="M50 211 60 66q62-14 119-39l21 5-14 154q-59 10-136 35z"/>
+    <path fill="#fcf1ce" d="m61 67 117-38 14 3-10 3q-75 25-121 39z"/>
+    <path fill="#805d42" d="m73 90 82-29-1 3-81 30zm-2 11 102-35-1 4-102 34zm-1 11 83-28v4l-83 27zm-3 54 97-29-1 4-96 29zm0 12 77-23v3l-77 23z"/>
+    <path fill="#ac7953" d="m97 141 21-22 20 7-22 22zm10-3 9 3 12-12-9-3z" fill-rule="evenodd"/>
+    <path fill="#efe5c7" d="m167 189 18-18 0 15z"/>
+  </g>
+  <g transform="translate(256 256)">
+    <path fill="#1d2a32" d="m37 218 12-152q0-9 10-12L187 15l25 8-13 178-140 41z"/>
+    <path fill="#b99861" d="m44 218 12-151 132-44 17 6-12 168-136 38z"/>
+    <path fill="url(#cover)" d="m53 217 11-146 133-43-13 165z"/>
+    <path fill="none" stroke="#bb985a" stroke-width="3" d="m66 204 10-124 105-33-11 137z"/>
+    <path fill="#e1ba75" d="m62 74 30-10q-20 8-31 35zm106-30 26-10-3 32q-1-16-23-22zM54 196q8 10 30 13l-32 10zm101-7q21-14 27-30l-4 28z"/>
+    <path fill="#b89563" d="m88 137 38-43 26 16-34 46z"/>
+    <path fill="#ebe0ad" d="m94 136 32-34 21 11-29 36z"/>
+    <path fill="#1e4857" d="m104 132 21-20 12 7-18 23z"/>
+    <path fill="#78c4c0" d="m115 130 10-10 4 4-9 9z"/>
+  </g>
+  <!-- A pointed seed-leaf and the branching coda. -->
+  <g transform="translate(512 256)">
+    <path fill="#384b40" d="M33 207q16-88 76-129 45-33 112-43-18 77-69 129-45 42-104 38l-19 18z"/>
+    <path fill="url(#leaf)" d="M40 196q23-86 91-124 39-22 80-31-26 72-67 111-42 40-104 44z"/>
+    <path fill="#698a52" d="M42 195q69-58 154-138-50 119-154 138z"/>
+    <path fill="none" stroke="#e3db93" stroke-width="4" stroke-linecap="round" d="M34 204Q110 132 197 55M102 144l10-34m12 13 37-9m-78 51 2-27"/>
+  </g>
+  <g transform="translate(768 256)">
+    <path d="M86 228q20-41 38-72 16-33 21-78m-24 84q-12-29-32-43m43 18q21-15 45-23" fill="none" stroke="#354c40" stroke-width="12" stroke-linecap="round"/>
+    <path d="M85 230q27-53 43-83 14-31 17-69m-24 84q-12-29-32-43m43 18q21-15 45-23" fill="none" stroke="#c4af71" stroke-width="6" stroke-linecap="round"/>
+    <path fill="#526f4d" d="M115 156q-54 0-68-68 55 12 68 68zm19-22q12-52 76-55-13 48-76 55zm12-45q-32-38 1-74 19 44-1 74z"/>
+    <path fill="url(#leaf)" d="M112 150Q68 141 52 94q41 13 60 56zm29-22q15-39 61-44-24 32-61 44zm5-47q-21-29 0-58 10 29 0 58z"/>
+    <path fill="#efeab0" d="m82 119 26 23-27-16zm84-10 24-14-21 18zm-22-73 3 23-4-13z"/>
+    <path fill="#d8ad63" d="m161 60 6-11 5 9-7 9zm-70 44 4-9 5 6-6 7z"/>
+  </g>
+</svg>

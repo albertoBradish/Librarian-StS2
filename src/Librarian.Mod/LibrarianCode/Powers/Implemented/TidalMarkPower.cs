@@ -20,8 +20,6 @@ public sealed class TidalMarkPower : ImplementedLibrarianPower, IOrbEventListene
     {
         if (!OwnEvent(session, change) || change.Kind != OrbEventKind.Locked) return;
         Flash();
-        session.Waves.Add(Amount);
-        LibrarianRuntime.VerifyBlock(session);
-        await Task.CompletedTask;
+        await LibrarianRuntime.GainWavesFrom(session, context, Amount, source: null, scheduled: false, powerSource: "TidalMark");
     }
 }

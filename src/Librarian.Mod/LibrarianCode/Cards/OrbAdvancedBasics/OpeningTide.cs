@@ -10,16 +10,11 @@ using MegaCrit.Sts2.Core.ValueProps;
 
 namespace Librarian.LibrarianCode.Cards.OrbAdvancedBasics;
 
-/// <summary>Source 41/r42. Both versions are Innate and Exhaust; Tide5 upgrades to7.</summary>
 public sealed class OpeningTide() : OrbAdvancedCard(0, CardType.Skill, CardRarity.Uncommon, TargetType.Self)
 {
     public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust, CardKeyword.Innate];
     protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Waves", 8m)];
     protected override Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
-    {
-        Session.Waves.Add(Amount("Waves"));
-        LibrarianRuntime.VerifyBlock(Session);
-        return Task.CompletedTask;
-    }
+        => LibrarianRuntime.GainWaves(Session, choiceContext, Amount("Waves"), this);
     protected override void OnUpgrade() => DynamicVars["Waves"].UpgradeValueBy(2m);
 }

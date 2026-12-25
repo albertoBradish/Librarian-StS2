@@ -22,7 +22,7 @@ public static class LibrarianBottomPlay041
     {
         if (CombatManager.Instance.IsOverOrEnding || player.Creature.IsDead) return BottomPlayResult.Empty;
         await CardPileCmd.ShuffleIfNecessary(context, player);
-        return await TryPlayBottomAsync(context, player);
+        return await TryPlayBottomForSourceAsync(context, player, "ReadBackward");
     }
     /// <summary>Card is the moved instance. Played reports a native autoplay start for that instance.</summary>
     public sealed record BottomPlayResult(CardModel? Card, bool Played)
@@ -62,16 +62,24 @@ public static class LibrarianBottomPlay041
         return PileType.Draw.GetPile(player).Cards.LastOrDefault();
     }
 
+    internal static bool MayAutoPlayAtEndTurn(Player player) =>
+        PeekBottom(player) is { } card && (IsMainstem(card) ||
+            player.Creature.GetPower<Librarian.LibrarianCode.Powers.Implemented.FuelTheFirePower>() is { Amount: > 0 });
+
     /// <summary>
     /// Plays exactly the card currently at the draw-pile bottom.  The card is
     /// selected once; effects that alter the draw pile while it resolves do not
     /// trigger another bottom-card lookup.  Existing ExhaustOnNextPlay state is
     /// preserved unless the caller explicitly requests forced Exhaust.
     /// </summary>
-    public static async Task<BottomPlayResult> TryPlayBottomAsync(
+    public static Task<BottomPlayResult> TryPlayBottomAsync(
         PlayerChoiceContext choiceContext,
         Player player,
         bool forceExhaust = false)
+        => TryPlayBottomForSourceAsync(choiceContext, player, null, forceExhaust);
+
+    private static async Task<BottomPlayResult> TryPlayBottomForSourceAsync(
+        PlayerChoiceContext choiceContext, Player player, string? visualSource, bool forceExhaust = false)
     {
         ArgumentNullException.ThrowIfNull(choiceContext);
         ArgumentNullException.ThrowIfNull(player);
@@ -82,7 +90,7 @@ public static class LibrarianBottomPlay041
         CardPileAddResult moved = await CardPileCmd.Add(card, PileType.Play);
         if (!moved.success)
             return BottomPlayResult.Empty;
-        LibrarianCardVfx050.Page(player, "bottom-read", card.GetType().Name);
+        LibrarianCardVfx050.Page(player, "bottom-read", visualSource ?? card.GetType().Name);
         bool addedForceExhaust = forceExhaust && !card.ExhaustOnNextPlay;
         if (addedForceExhaust)
             card.ExhaustOnNextPlay = true;
@@ -95,7 +103,10 @@ public static class LibrarianBottomPlay041
         {
             if (!played && history.Entries.LastOrDefault() is CardPlayStartedEntry entry &&
                 entry.CardPlay.IsAutoPlay && ReferenceEquals(entry.CardPlay.Card, card))
+            {
                 played = true;
+                if (visualSource == "FuelTheFire") LibrarianCardVisualRemaster.React(player, visualSource);
+            }
         }
 
         BottomPlays[card] = BottomPlays.GetValueOrDefault(card) + 1;
@@ -120,7 +131,7 @@ public static class LibrarianBottomPlay041
     {
         ArgumentNullException.ThrowIfNull(expected);
         if (!ReferenceEquals(PeekBottom(player), expected)) return BottomPlayResult.Empty;
-        return await TryPlayBottomAsync(choiceContext, player);
+        return await TryPlayBottomForSourceAsync(choiceContext, player, IsMainstem(expected) ? "BurnTheRiver" : null);
     }
 
     /// <summary>
@@ -140,7 +151,7 @@ public static class LibrarianBottomPlay041
         {
             if (CombatManager.Instance.IsOverOrEnding || player.Creature.IsDead) break;
             await CardPileCmd.ShuffleIfNecessary(choiceContext, player);
-            await TryPlayBottomAsync(choiceContext, player);
+            await TryPlayBottomForSourceAsync(choiceContext, player, "FuelTheFire");
         }
     }
 
@@ -198,7 +209,10 @@ public static class LibrarianBottomPlay041
     }
 
     /// <summary>Moves an existing combat card to the draw-pile bottom.</summary>
-    public static async Task<bool> MoveToBottomAsync(PlayerChoiceContext choiceContext, CardModel card)
+    public static Task<bool> MoveToBottomAsync(PlayerChoiceContext choiceContext, CardModel card)
+        => MoveToBottomAsync(choiceContext, card, null);
+
+    internal static async Task<bool> MoveToBottomAsync(PlayerChoiceContext choiceContext, CardModel card, string? visualSource)
     {
         ArgumentNullException.ThrowIfNull(choiceContext);
         ArgumentNullException.ThrowIfNull(card);
@@ -207,7 +221,7 @@ public static class LibrarianBottomPlay041
         CardPileAddResult moved = await CardPileCmd.Add(card, PileType.Draw, CardPilePosition.Bottom);
         if (moved.success)
         {
-            LibrarianCardVfx050.Page(card.Owner, "bottom-return", card.GetType().Name);
+            LibrarianCardVfx050.Page(card.Owner, "bottom-return", visualSource ?? card.GetType().Name);
         }
         return moved.success;
     }

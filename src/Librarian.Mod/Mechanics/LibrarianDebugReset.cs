@@ -25,12 +25,18 @@ namespace Librarian.Mechanics;
 /// <summary>Explicit, confirmed reset of this mod's current-profile records and local preferences.</summary>
 internal static class LibrarianDebugReset
 {
+#if !LIBRARIAN_WORKSHOP
     private static bool _requestOpen, _applying;
     private static string _statusKey = "";
     internal static bool IsBusy => _requestOpen || _applying;
     internal static bool Applying => _applying;
+#else
+    internal static bool IsBusy => false;
+    internal static bool Applying => false;
+#endif
     internal static bool CanReset => NGame.Instance?.MainMenu is { } menu && menu.IsVisibleInTree()
         && !RunManager.Instance.IsInProgress && !LibrarianPracticeSession.Active;
+#if !LIBRARIAN_WORKSHOP
     internal static int LastDeletedHistories { get; private set; }
     internal static string LastCommitOutcome { get; private set; } = "";
     internal static bool LastSucceeded { get; private set; }
@@ -91,6 +97,7 @@ internal static class LibrarianDebugReset
         finally { _requestOpen = false; if (!settingsClosed) host.RequestRefreshAfterDataModelBatchChange(); }
     }
 
+#endif
     private static IEnumerable<Node> Descendants(Node node)
     {
         foreach (Node child in node.GetChildren())
@@ -111,6 +118,7 @@ internal static class LibrarianDebugReset
         }
         return closed;
     }
+#if !LIBRARIAN_WORKSHOP
     private static void ShowResult()
     {
         if (NModalContainer.Instance is not { } modals || !CanReset) return;
@@ -453,4 +461,5 @@ internal static class LibrarianDebugReset
         }
         return plan;
     }
+#endif
 }

@@ -1,105 +1,88 @@
 {
   "mod_id": "Librarian",
-  "version": "1.4.11",
+  "version": "2.0.0",
   "active_cards": 91,
   "game": {
     "targets": [
-      {
-        "version": "0.107.1",
-        "commit": "59260271",
-        "branch": "public"
-      },
-      {
-        "version": "0.111.0",
-        "commit": "41cef1ea",
-        "branch": "public-beta"
-      },
       {
         "version": "0.111.1",
         "commit": "cc1f9462",
         "branch": "public"
       },
       {
-        "version": "0.113.0",
-        "commit": "16ac0fe3",
-        "branch": "public-beta"
-      },
-      {
-        "version": "0.113.1",
-        "commit": "d09d48e5",
-        "branch": "public-beta"
-      },
-      {
-        "version": "0.114.0",
-        "commit": "a7b9a9c0",
+        "version": "0.115.0",
+        "commit": "5b7e59a8",
         "branch": "public-beta"
       }
     ]
   },
   "dependencies": {
-    "STS2-RitsuLib": "0.6.13"
+    "STS2-RitsuLib": "0.6.23"
   },
+  "minimum_ritsulib_by_game": {
+    "0.111.1": "0.6.23",
+    "0.115.0": "0.6.23"
+  },
+  "layout": "native-per-game",
+  "channel": "unified",
   "license": "LicenseRef-Librarian-Personal-Use-1.0",
   "open_source": false,
-  "baseline_runtime_artifacts": [
-    {
-      "name": "Librarian.dll",
-      "bytes": 31744,
-      "sha256": "1cfe96a710a4776571426c9f01392c54fc468ec35cf0573ada0d136c1e91c019"
-    },
-    {
-      "name": "Librarian.json",
-      "bytes": 340,
-      "sha256": "38aa9ab67bbf7c8b09ba3da3d8f245b2aa753cd7392c553cd40aea9ca0ea02b9"
-    },
-    {
-      "name": "Librarian.pck",
-      "bytes": 170517752,
-      "sha256": "a87ccfa84ef48fced7f46f8217bcb612fe70a80b36e9ded93c3f7e3ff7e883c2"
-    },
-    {
-      "name": "librarian-variants.manifest",
-      "bytes": 1377,
-      "sha256": "0c57e07c0fc6a0a6626ae24105ba0201a6552c355f1485ef67a47cbb7847cd3b"
-    },
-    {
-      "name": "compat/0.107.1/Librarian.dll",
-      "bytes": 3462656,
-      "sha256": "794a2892ff72085cb3158bed957b6c15370777d705e7ae8de61c605cd32fd9a1"
-    },
-    {
-      "name": "compat/0.111.0/Librarian.dll",
-      "bytes": 3459072,
-      "sha256": "2ccc1cd1baf4b0e7d268ca53afb7fc3dcbac2f2701a4099ddf7d1094fc8ef41f"
-    },
-    {
-      "name": "compat/0.111.1/Librarian.dll",
-      "bytes": 3459072,
-      "sha256": "1f0d1749378baa0194c80a8b6077c0b8e53ad04d2f158d9af549cdfefcdb3d51"
-    },
-    {
-      "name": "compat/0.113.0/Librarian.dll",
-      "bytes": 3465728,
-      "sha256": "ff3d8d41fd1b780c96cba5f63108ad363fa090c35f1b2271c1dc698c212c3236"
-    },
-    {
-      "name": "compat/0.113.1/Librarian.dll",
-      "bytes": 3465728,
-      "sha256": "74ff9cfbddee9c720dce8182e5514ea1f7a9de9de2a84d0e3ba6efbc2e9f10aa"
-    },
-    {
-      "name": "compat/0.114.0/Librarian.dll",
-      "bytes": 3466752,
-      "sha256": "5c0d4d6ace96fccab78d5090ceede23933908659676ea2facd5730ba9d319217"
-    }
-  ],
-  "runtime_release_url": "https://github.com/albertoBradish/Librarian-StS2/releases/tag/v1.4.11",
-  "runtime_release_status": "published",
-  "note": "Hashes identify the original validated runtime files, not a fresh build. Release availability and downloaded verification are tracked in release-history.json. Native multi-client validation remains incomplete.",
-  "minimum_ritsulib_by_game": {
-    "0.114.0": "0.6.16"
-  },
-  "channel": "unified",
   "workshop_item_id": "3801958367",
-  "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3801958367"
+  "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3801958367",
+  "runtime_release_url": "https://github.com/albertoBradish/Librarian-StS2/releases/tag/v2.0.0",
+  "artifacts_by_game": {
+    "0.111.1": [
+      {
+        "name": "Librarian.dll",
+        "bytes": 1355776,
+        "sha256": "e6d581228352c3d47f2f16bd333a119e50d79658e94180780f350c897812bbb2"
+      },
+      {
+        "name": "Librarian.json",
+        "bytes": 422,
+        "sha256": "88334e7b50f09830cf3bc8c3bf3ef4bfbd2023c3ebeb735699f2dbe95d8de8bf"
+      },
+      {
+        "name": "Librarian.pck",
+        "bytes": 183111236,
+        "sha256": "f2feb3b16de64314c5419b421f1f43168dd614c4f487d8459d5b785d8f4c5672"
+      }
+    ],
+    "0.115.0": [
+      {
+        "name": "Librarian.dll",
+        "bytes": 1375744,
+        "sha256": "0eab8cc46111056e1cc15f227bfb4e6a6f0b40ec1ac77d7c1ce6bea97fe71321"
+      },
+      {
+        "name": "Librarian.json",
+        "bytes": 422,
+        "sha256": "f593907202689fe02fa4ff6729aaba84475e7c625a01a8eb4441554196a8ef6b"
+      },
+      {
+        "name": "Librarian.pck",
+        "bytes": 183111236,
+        "sha256": "f2feb3b16de64314c5419b421f1f43168dd614c4f487d8459d5b785d8f4c5672"
+      }
+    ]
+  },
+  "installation": {
+    "public": {
+      "game_version": "0.111.1",
+      "files": {
+        "0.111.1-Librarian.dll": "mods/Librarian/Librarian.dll",
+        "0.111.1-Librarian.json": "mods/Librarian/Librarian.json",
+        "Librarian.pck": "mods/Librarian/Librarian.pck"
+      }
+    },
+    "public-beta": {
+      "game_version": "0.115.0",
+      "files": {
+        "0.115.0-Librarian.dll": "mods/Librarian/Librarian.dll",
+        "0.115.0-Librarian.json": "mods/Librarian/Librarian.json",
+        "Librarian.pck": "mods/Librarian/Librarian.pck"
+      }
+    }
+  },
+  "note": "Use one target only. Native multiplayer testing remains incomplete. See release-history.json for verified downloads."
 }

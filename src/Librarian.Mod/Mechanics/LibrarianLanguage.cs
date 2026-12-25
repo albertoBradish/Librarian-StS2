@@ -37,7 +37,7 @@ internal static class LibrarianLanguage
         public string Language { get; set; } = "eng";
     }
     private sealed record Pack(PackInfo Info, Dictionary<string, Dictionary<string, string>> Tables);
-    internal static readonly string[] Tables = ["ancients", "cards", "card_selection", "characters", "epochs", "events", "main_menu_ui", "potions", "powers", "relics", "static_hover_tips", "librarian_runtime"];
+    internal static readonly string[] Tables = ["acts", "ancients", "cards", "card_selection", "characters", "epochs", "events", "main_menu_ui", "potions", "powers", "relics", "static_hover_tips", "librarian_runtime"];
     private static readonly (string Code, string Name, string Culture)[] BundledLocales =
     [
         ("zhs", "简体中文", "zh-CN"),
@@ -58,8 +58,8 @@ internal static class LibrarianLanguage
     private static string _selected = "eng";
     private static string _lastGameLanguage = "";
     internal static string Selected => _selected;
-    internal static string FilePath => ProjectSettings.GlobalizePath("user://Librarian/language.json");
-    internal static string PackDirectory => ProjectSettings.GlobalizePath("user://Librarian/languages");
+    internal static string FilePath => LibrarianStorage.Name("language.json");
+    internal static string PackDirectory => LibrarianStorage.Name("languages");
     internal static string TemplateDirectory { get; private set; } = "";
     internal static string Status { get; private set; } = "";
     internal static CultureInfo Culture => CultureInfo.GetCultureInfo(Packs.TryGetValue(_selected, out var p) ? p.Info.Culture : "en-US");
@@ -73,25 +73,20 @@ internal static class LibrarianLanguage
             var tables = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
             foreach (string table in Tables)
             {
-                using var file = Godot.FileAccess.Open($"res://Librarian/localization/{language}/{table}.json", Godot.FileAccess.ModeFlags.Read);
-                if (file is null) throw new IOException($"Missing bundled Librarian table: {language}/{table}");
-                tables[table] = JsonSerializer.Deserialize<Dictionary<string, string>>(file.GetAsText()) ?? throw new InvalidDataException(table);
+                string json = LibrarianStorage.ReadPackText($"res://Librarian/localization/{language}/{table}.json");
+                tables[table] = JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? throw new InvalidDataException(table);
             }
             Bundled[language] = new(new PackInfo { Name = name, Culture = culture }, tables);
         }
         LoadPacks();
         Preference? saved = null;
-        if (File.Exists(FilePath))
+        try
         {
-            try { saved = JsonSerializer.Deserialize<Preference>(File.ReadAllText(FilePath)); }
-            catch (Exception e)
-            {
-                MainFile.Logger.Warn("Language preference unreadable: " + e.GetType().Name);
-                // Preserve the malformed input before writing a replacement.
-                try { File.Copy(FilePath, FilePath + ".invalid-" + DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffZ")); }
-                catch (IOException) { /* Read-only profiles still allow a session-only selection. */ }
-                catch (UnauthorizedAccessException) { }
-            }
+            if (LibrarianStorage.Read(FilePath) is { } json) saved = JsonSerializer.Deserialize<Preference>(json);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            MainFile.Logger.Warn("Language preference unreadable: " + e.GetType().Name);
         }
         _selected = saved?.Initialized == true && !string.IsNullOrWhiteSpace(saved.Language) ? saved.Language : Detect(LocManager.Instance.Language);
         if (!Packs.ContainsKey(_selected)) _selected = "eng";
@@ -155,29 +150,35 @@ internal static class LibrarianLanguage
         Packs.Clear();
         foreach (var pair in Bundled) Packs[pair.Key] = pair.Value;
         Status = "";
-        if (!Directory.Exists(PackDirectory)) return;
-        foreach (string directory in Directory.EnumerateDirectories(PackDirectory).Order())
+        foreach (string directory in LibrarianStorage.LanguageFolders())
         {
             string code = Path.GetFileName(directory);
             if (!Regex.IsMatch(code, "^[a-z][a-z0-9_-]{1,31}$")) continue;
             try
             {
-                var info = JsonSerializer.Deserialize<PackInfo>(File.ReadAllText(Path.Combine(directory, "pack.json"))) ?? throw new InvalidDataException("pack.json");
+                var info = JsonSerializer.Deserialize<PackInfo>(LibrarianStorage.Read(directory + "/pack.json") ?? throw new InvalidDataException("Missing pack.json")) ?? throw new InvalidDataException("pack.json");
                 if (string.IsNullOrWhiteSpace(info.Name) || info.Name.Length > 80) throw new InvalidDataException("Invalid language name");
                 _ = CultureInfo.GetCultureInfo(info.Culture);
                 var baseline = Bundled.GetValueOrDefault(code, Bundled["eng"]);
                 var tables = baseline.Tables.ToDictionary(p => p.Key, p => new Dictionary<string, string>(p.Value, StringComparer.Ordinal), StringComparer.Ordinal);
                 foreach (string table in Tables)
                 {
-                    string file = Path.Combine(directory, table + ".json");
-                    if (!File.Exists(file)) continue;
-                    var translations = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(file)) ?? throw new InvalidDataException(file);
+                    string file = directory + "/" + table + ".json";
+                    if (LibrarianStorage.Read(file) is not { } text) continue;
+                    var translations = JsonSerializer.Deserialize<Dictionary<string, string>>(text) ?? throw new InvalidDataException(file);
                     foreach (var entry in translations)
                     {
                         if (!tables[table].TryGetValue(entry.Key, out var original) || entry.Value is null)
                             throw new InvalidDataException($"Unknown or null key: {table}/{entry.Key}");
                         var required = Parameters(original);
-                        if (!required.SetEquals(Parameters(entry.Value))) throw new InvalidDataException($"Parameters differ: {table}/{entry.Key}");
+                        var supplied = Parameters(entry.Value);
+                        if (!required.SetEquals(supplied))
+                        {
+                            // Pre-V2 status overrides used a combined countdown. Fall back only for
+                            // a known obsolete signature so unrelated translations remain available.
+                            if (table == "powers" && IsRetiredStatusTemplate(entry.Key, supplied)) continue;
+                            throw new InvalidDataException($"Parameters differ: {table}/{entry.Key}");
+                        }
                         object formatter = FormatterField.GetValue(null)!;
                         object parser = formatter.GetType().GetProperty("Parser")!.GetValue(formatter)!;
                         parser.GetType().GetMethod("ParseFormat", [typeof(string)])!.Invoke(parser, [entry.Value]);
@@ -193,6 +194,14 @@ internal static class LibrarianLanguage
             }
         }
     }
+
+    private static bool IsRetiredStatusTemplate(string key, HashSet<string> supplied) => key switch
+    {
+        "LIBRARIAN-CROP_ROTATION_POWER.smartDescription" => supplied.SetEquals(["Amount", "Durations"]),
+        "LIBRARIAN-PRACTICE_MAKES_PERFECT_POWER.smartDescription" => supplied.SetEquals(["Progress"]),
+        "LIBRARIAN-TIDAL_BLOCK_STATUS_POWER.smartDescription" => supplied.Count == 0,
+        _ => false
+    };
 
     private static HashSet<string> Parameters(string text) => Regex.Matches(text, @"\{([A-Za-z_][A-Za-z0-9_.]*)")
         .Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
@@ -221,9 +230,8 @@ internal static class LibrarianLanguage
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(new Preference { Initialized = true, Language = _selected }, new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(FilePath + ".tmp", FilePath, true);
+            LibrarianStorage.SaveJson(FilePath, new Preference { Initialized = true, Language = _selected },
+                text => JsonSerializer.Deserialize<Preference>(text) is not null);
         }
         catch (Exception e)
         {
@@ -240,47 +248,38 @@ internal static class LibrarianLanguage
         Refresh();
     }
 
-    internal static void ExportTemplates(bool openDirectory = true, string? destinationDirectory = null)
+#if LIBRARIAN_STORAGE || !LIBRARIAN_WORKSHOP
+    internal static void ExportTemplates()
     {
         Initialize();
+        string folder = LibrarianExportDestination.Unique("texts");
+        string staging = folder + ".tmp";
         try
         {
-            string exportDirectory = LibrarianExportDestination.CreateUniqueDirectory("Librarian-translations-" + LibrarianUpdateNotice051.CurrentVersion, destinationDirectory, partial: true);
             foreach (var pair in Bundled)
             {
-                string directory = Path.Combine(exportDirectory, pair.Key);
-                Directory.CreateDirectory(directory);
-                WriteNew(Path.Combine(directory, "pack.json"), JsonSerializer.Serialize(pair.Value.Info, new JsonSerializerOptions { WriteIndented = true }));
+                string directory = staging + "/" + pair.Key;
+                LibrarianStorage.Write(directory + "/pack.json", JsonSerializer.Serialize(pair.Value.Info, ExportOptions));
                 foreach (var table in pair.Value.Tables)
-                    WriteNew(Path.Combine(directory, table.Key + ".json"), JsonSerializer.Serialize(table.Value, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+                    LibrarianStorage.Write(directory + "/" + table.Key + ".json", JsonSerializer.Serialize(table.Value, ExportOptions));
             }
-            string completedDirectory = exportDirectory[..^".partial".Length];
-            Directory.Move(exportDirectory, completedDirectory);
-            exportDirectory = completedDirectory;
-            TemplateDirectory = exportDirectory;
-            Status = SettingsStatus("language_templates_exported", ("Path", exportDirectory));
+            LibrarianExportDestination.Complete(staging, folder);
+            TemplateDirectory = folder;
+            Status = SettingsStatus("language_templates_exported", ("Path", LibrarianExportDestination.Display(folder)));
         }
         catch (Exception e)
         {
+            LibrarianExportDestination.Discard(staging);
             Status = SettingsStatus("language_templates_failed", ("Reason", e.Message));
             MainFile.Logger.Warn("Translation template export failed: " + e.Message);
-            return;
-        }
-
-        if (openDirectory && !LibrarianExportDestination.TryOpenDirectory(TemplateDirectory, out string reason))
-        {
-            Status += "\n" + SettingsStatus("folder_open_failed", ("Reason", reason));
-            MainFile.Logger.Warn("Translation templates exported, but the export folder could not be opened: " + reason);
         }
     }
 
-    private static void WriteNew(string file, string text)
+    private static readonly JsonSerializerOptions ExportOptions = new()
     {
-        if (File.Exists(file)) return;
-        using var stream = new FileStream(file, FileMode.CreateNew, System.IO.FileAccess.Write);
-        using var writer = new StreamWriter(stream);
-        writer.Write(text);
-    }
+        WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+#endif
 
     private static void Refresh()
     {
@@ -297,6 +296,7 @@ internal static class LibrarianLanguage
 
     private static void UpdateManifestText()
     {
+        // A writable reference is needed only for the localized name of our own entry.
         var manifest = ModManager.GetLoadedMods().FirstOrDefault(m => m.manifest?.id == MainFile.ModId)?.manifest;
         if (manifest is null) return;
         if (TryRaw("main_menu_ui", "LIBRARIAN_MOD.name", out var name)) manifest.name = name;
@@ -315,17 +315,14 @@ internal static class LibrarianLanguage
         string path = $"res://localization/{language}/{table}.json";
         if (!NativeTables.TryGetValue(path, out var native))
         {
-            native = new();
-            if (Godot.FileAccess.FileExists(path))
-            {
-                using var file = Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Read);
-                native = JsonSerializer.Deserialize<Dictionary<string, string>>(file.GetAsText()) ?? new();
-            }
+            native = LibrarianStorage.ReadGameTable(language, table) is { } json
+                ? JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? new()
+                : new();
             NativeTables[path] = native;
         }
         return native.TryGetValue(key, out value!);
     }
-    internal static bool EnterNativeScope(object model)
+    internal static bool EnterNativeScope(object? model)
     {
         if (model is not (ILibrarianCard or LibrarianPower or LibrarianRelic or LibrarianPotion)) return false;
         _nativeScope++;

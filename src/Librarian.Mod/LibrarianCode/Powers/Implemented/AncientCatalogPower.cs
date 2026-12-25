@@ -27,7 +27,7 @@ public sealed class AncientCatalogPower : ImplementedLibrarianPower, IOrbEventLi
             || !session.OwnTurnOpen
             || !session.Orbs.TryMarkFirstThisTurn(Id.ToString())) return;
         Flash();
-        await PassiveBlock(Amount);
+        await PassiveBlock(session, "AncientCatalog");
         await PowerCmd.Apply<MegaCrit.Sts2.Core.Models.Powers.VigorPower>(context, Owner, VigorAmount, Owner, null);
     }
 }

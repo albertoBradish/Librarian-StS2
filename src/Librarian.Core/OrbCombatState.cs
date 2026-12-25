@@ -6,6 +6,8 @@ namespace Librarian.Core;
 /// </summary>
 public sealed class OrbCombatState
 {
+    public const int MaxOrbValue = 99_999;
+
     private static readonly OrbKind[] Order = [OrbKind.Fire, OrbKind.Tide, OrbKind.Growth];
     private readonly List<OrbKind> _positions = [OrbKind.Fire, OrbKind.Tide, OrbKind.Growth];
     private readonly int[] _lockedTurns = new int[3]; // -1 is permanent; positive includes this turn.
@@ -43,6 +45,7 @@ public sealed class OrbCombatState
     public bool TideGainBlocked { get; private set; }
     public bool IsFaulted => _faulted;
     public bool EndTurnResolved => _resolvedTurn == OwnerTurn;
+    public bool HasDueExtraSettlement => _extraTasks.Any(task => task.DueTurn <= OwnerTurn);
     public TideBlockLedger BlockLedger { get; private set; } = new();
 
     /// <summary>Deep disposable state for planning through the same end-turn resolver.</summary>
@@ -205,25 +208,29 @@ public sealed class OrbCombatState
     {
         EnsureHealthy(); Validate(kind); Nonnegative(amount);
         if (kind == OrbKind.Tide && TideGainBlocked) return OrbOperationResult.Empty(OrbOperationStatus.Blocked);
-        int before = Value(kind), after = checked(before + amount);
+        int before = Value(kind);
+        int actual = Math.Min(amount, MaxOrbValue - before);
+        int after = before + actual;
         origin = Normalize(origin, "gain");
         var events = new List<OrbEvent>();
         SwitchTo(kind, origin, events);
         _values[(int)kind] = after;
-        events.Add(Event(OrbEventKind.Gained, kind, before, after, amount, origin));
+        events.Add(Event(OrbEventKind.Gained, kind, before, after, actual, origin));
         ActivateInternal(kind, origin, events);
         if (!IsLocked(kind)) events.Add(Event(OrbEventKind.Imbued, kind, after, after, 0, origin));
-        return Result(amount, events);
+        return Result(actual, events);
     }
 
     public OrbOperationResult Strengthen(OrbKind kind, int amount, OrbScope scope = OrbScope.Foreground, OrbOrigin? origin = null)
     {
         EnsureHealthy(); Validate(kind); Validate(scope); Nonnegative(amount);
         if (!InScope(kind, scope)) return OrbOperationResult.Empty(OrbOperationStatus.OutOfScope);
-        int before = Value(kind), after = checked(before + amount);
+        int before = Value(kind);
+        int actual = Math.Min(amount, MaxOrbValue - before);
+        int after = before + actual;
         _values[(int)kind] = after;
-        return amount == 0 ? OrbOperationResult.Empty(OrbOperationStatus.Applied) :
-            Result(amount, [Event(OrbEventKind.Strengthened, kind, before, after, amount, Normalize(origin, "strengthen"))]);
+        return actual == 0 ? OrbOperationResult.Empty(OrbOperationStatus.Applied) :
+            Result(actual, [Event(OrbEventKind.Strengthened, kind, before, after, actual, Normalize(origin, "strengthen"))]);
     }
 
     public OrbOperationResult Activate(OrbKind kind, OrbScope scope = OrbScope.Foreground, OrbOrigin? origin = null)

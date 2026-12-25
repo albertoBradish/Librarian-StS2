@@ -153,6 +153,12 @@ internal static class LibrarianSpineRuntime
             && registration.Binding.TryGetSocket(socket, out sample);
     }
     internal static bool HasPendingVisual(CardPlay play) => Find(play.Card.Owner.Creature)?.HasPendingVisual(play) == true;
+    internal static void React(Player owner, string cardClass, long? playId = null)
+    {
+        if (LibrarianCardMotionCatalog.ByCard.TryGetValue(cardClass, out var route) && route.Reaction is not null)
+            LibrarianOrbVfx.Safely(() => Find(owner.Creature)?.React(route,
+                playId ?? LibrarianSpineCardExecution.MatchingOccurrence(owner.Creature, cardClass)));
+    }
     internal static bool TryGetVisualPlay(CardModel source, out CardPlay? play)
     {
         play = null;

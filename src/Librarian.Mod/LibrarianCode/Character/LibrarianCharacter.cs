@@ -23,6 +23,8 @@ public sealed partial class LibrarianCharacter : ModCharacterTemplate<LibrarianC
     public override int StartingGold => 99;
     public override int MaxEnergy => 3;
     public override float AttackAnimDelay => 0.15f;
+    // Wind-up only. Individual impacts are timed to the actual damage pass.
+    public override string CustomAttackSfx => "event:/sfx/ui/enchant_whoosh";
     public override float CastAnimDelay => 0.25f;
     public override List<string> GetArchitectAttackVfx() =>
         ModelDb.Character<MegaCrit.Sts2.Core.Models.Characters.Ironclad>().GetArchitectAttackVfx();

@@ -17,9 +17,8 @@ jobs:
         run: dotnet run --project tests/Librarian.Core.Tests/Librarian.Core.Tests.csproj -c Release
       - name: Test progress JSON preservation without game binaries
         run: dotnet run --project tests/Librarian.Progress.Tests/Librarian.Progress.Tests.csproj -c Release
-      - name: Test universal loader selection and initialization
-        if: hashFiles('tests/Librarian.Loader.Tests/Librarian.Loader.Tests.csproj') != ''
-        run: dotnet run --project tests/Librarian.Loader.Tests/Librarian.Loader.Tests.csproj -c Release
-      - name: Test universal package validation
-        if: hashFiles('tests/test_librarian_bundle.py') != ''
-        run: python3 tests/test_librarian_bundle.py
+      - name: Check bilingual release notes
+        if: hashFiles('RELEASE_NOTES.txt') != ''
+        run: |
+          python3 tests/test_update_note_style.py
+          python3 scripts/check_update_notes.py RELEASE_NOTES.txt --version "$(python3 -c "import json; print(json.load(open('release-metadata.json'))['version'])")"

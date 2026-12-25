@@ -13,8 +13,7 @@ namespace Librarian.LibrarianCode.Cards;
 /// <summary>V1.3.11 approved 20-card revision. Published model identity is retained.</summary>
 public sealed class MultiplayerPlaceholderB() : LibrarianCard(1, CardType.Skill, CardRarity.Rare, TargetType.AnyAlly)
 {
-    public override string PortraitPath => "res://Librarian/images/card_portraits/binding.png";
-    public override string CustomPortraitPath => PortraitPath;
+    protected override string PortraitFileName => "binding.png";
     public override CardMultiplayerConstraint MultiplayerConstraint => CardMultiplayerConstraint.MultiplayerOnly;
     public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
     public override TargetType TargetType => IsMutable && Owner?.Creature.CombatState is { } combat

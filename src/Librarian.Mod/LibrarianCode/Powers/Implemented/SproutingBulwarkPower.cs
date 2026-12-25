@@ -17,13 +17,20 @@ public sealed class SproutingBulwarkPower : ImplementedLibrarianPower
     private sealed class Data { internal int PendingLoss; }
     protected override object InitInternalData() => new Data();
 
-    public override decimal ModifyHpLostAfterOstyLate(Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource)
+    public override decimal ModifyHpLostAfterOstyLate(Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource
+#if LIBRARIAN_API_0115
+        , DamagePreviewTiming timing
+#endif
+    )
     {
         if (target != Owner || props.HasFlag(ValueProp.Unblockable) || LibrarianRuntime.For(Owner) is not { } session)
             return amount;
         int absorbed = (int)Math.Min(Math.Max(decimal.Truncate(amount), 0m), session.Orbs.Value(OrbKind.Growth));
-        // Native previews run this hook too. Only the subsequent native commit callback may spend Growth.
-        GetInternalData<Data>().PendingLoss = absorbed;
+        // Only the native commit callback spends Growth. Previews on newer hosts also leave its input untouched.
+#if LIBRARIAN_API_0115
+        if (timing == DamagePreviewTiming.None)
+#endif
+            GetInternalData<Data>().PendingLoss = absorbed;
         return amount - absorbed;
     }
 

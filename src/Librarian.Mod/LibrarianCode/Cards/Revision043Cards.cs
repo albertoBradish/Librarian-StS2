@@ -12,11 +12,8 @@ namespace Librarian.LibrarianCode.Cards;
 public sealed class PracticeMakesPerfect() : LibrarianCard(1, CardType.Power, CardRarity.Uncommon, TargetType.Self)
 {
     protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Interval", 4m), new EnergyVar(1)];
-    protected override async Task OnPlay(PlayerChoiceContext context, CardPlay play)
-    {
-        var power = await PowerCmd.Apply<PracticeMakesPerfectPower>(context, Owner.Creature, 1, Owner.Creature, this);
-        power?.AddCycle(DynamicVars["Interval"].IntValue);
-    }
+    protected override Task OnPlay(PlayerChoiceContext context, CardPlay play)
+        => PowerCmd.Apply<PracticeMakesPerfectPower>(context, Owner.Creature, 1, Owner.Creature, this);
     protected override void OnUpgrade() => DynamicVars["Interval"].UpgradeValueBy(-1m);
 }
 

@@ -15,6 +15,9 @@ namespace Librarian.LibrarianCode.Powers.Implemented;
 
 public sealed class SedimentationPower : ImplementedLibrarianPower, IOrbEndTurnListener
 {
+    public override Task BeforeSideTurnEnd(PlayerChoiceContext context, CombatSide side, IEnumerable<Creature> participants)
+        => ResolveAtTurnEnd(context, side, participants, BeforeOrbSettlements);
+
     public async Task BeforeOrbSettlements(LibrarianSession session, PlayerChoiceContext context)
     {
         if (!BelongsTo(session) || Owner.IsDead) return;

@@ -1,6 +1,10 @@
+using Librarian.Core;
 using System.Reflection;
 using System.Text.Json;
 using Godot;
+using STS2RitsuLib;
+using STS2RitsuLib.Ui;
+using STS2RitsuLib.Ui.Overlay;
 using HarmonyLib;
 using Librarian.LibrarianCode;
 using Librarian.LibrarianCode.Cards;
@@ -61,7 +65,7 @@ public partial class LibrarianPracticeSession : Node
     internal bool AwaitingAction { get; private set; }
     internal bool GuidanceActionPending => _actionRequested || _exiting;
     internal bool AllowEndTurn => AwaitingAction && IsEndTurnStep && !_actionRequested && !_exiting;
-    private bool IsEndTurnStep => Step is 2 or 6 or 10;
+    private bool IsEndTurnStep => Step is 2 or 3 or 7 or 11;
     private ProgressState? _originalProgress;
     private FieldInfo? _mirrorBusyField;
     private bool _mirrorBusyOriginal, _mirrorHeld;
@@ -69,10 +73,32 @@ public partial class LibrarianPracticeSession : Node
     private FieldInfo? _progressStoreField;
     private ISaveStore? _originalProgressStore;
     private bool _starting = true, _runOwned, _busy, _exiting, _restored;
-    private bool _played, _actionRequested, _overlayShown;
+    private bool _played, _actionRequested;
     private int _turnBeforeAction;
     private GameAction? _requestedAction;
     private Task? _exitTask;
+    private RitsuOverlayLayerHost? _hints;
+    private IDisposable? _cleanup;
+    internal LibrarianPracticeOverlay? Guidance { get; private set; }
+
+    internal bool GuidanceLayerVisible()
+    {
+        // The manager refreshes on screen changes. Transitions can also finish in place.
+        _hints?.RefreshVisibility();
+        return _hints?.CanvasLayer.Visible == true;
+    }
+
+    private void StopGuidance()
+    {
+        AwaitingAction = false;
+        UnsubscribeCard();
+        _cleanup?.Dispose();
+        _cleanup = null;
+        var host = _hints;
+        _hints = null;
+        Guidance = null;
+        host?.Dispose();
+    }
     private NGame Game => NGame.Instance ?? throw new InvalidOperationException("Native game unavailable.");
 
     internal static async Task StartAsync()
@@ -145,6 +171,11 @@ public partial class LibrarianPracticeSession : Node
                 ActModel.GetDefaultList().Select(act => act.ToMutable()).ToArray(), Seed);
             RunManager.Instance.SetUpNewSingleplayer(session.RunState, shouldSave: false);
             session._runOwned = true;
+            // This event runs before native teardown. Restore the real profile only afterwards.
+            session._cleanup = RitsuLibFramework.SubscribeLifecycle<RunCleaningUpEvent>(evt =>
+            {
+                if (ReferenceEquals(evt.RunState, session.RunState)) session.StopGuidance();
+            }, replayCurrentState: false);
             MainFile.Logger.Info("LIBRARIAN_PRACTICE_STARTUP stage=run_setup");
             // SetUp initializes the character's native starting inventory, so replace the
             // deck afterwards and before relic finalization/combat copies are created.
@@ -257,11 +288,11 @@ public partial class LibrarianPracticeSession : Node
 
     private CardModel RequiredModel() => Step switch
     {
-        0 or 5 => ModelDb.Card<Spark>(),
-        1 or 3 or 8 => ModelDb.Card<Trickle>(),
-        4 => ModelDb.Card<global::Librarian.LibrarianCode.Cards.Stateful.DrawBranch>(),
-        7 => ModelDb.Card<TidalGravity>(),
-        9 => ModelDb.Card<Renewal>(),
+        0 or 6 => ModelDb.Card<Spark>(),
+        1 or 4 or 9 => ModelDb.Card<Trickle>(),
+        5 => ModelDb.Card<global::Librarian.LibrarianCode.Cards.Stateful.DrawBranch>(),
+        8 => ModelDb.Card<TidalGravity>(),
+        10 => ModelDb.Card<Renewal>(),
         _ => throw new InvalidOperationException("This lesson step has no card action.")
     };
 
@@ -277,7 +308,7 @@ public partial class LibrarianPracticeSession : Node
         {
             await WaitReadyAsync();
             if (_exiting) return;
-            if (!IsEndTurnStep && Step < 11)
+            if (!IsEndTurnStep && Step < 12)
             {
                 var expected = RequiredModel();
                 var hand = Player.PlayerCombatState!.Hand;
@@ -301,10 +332,23 @@ public partial class LibrarianPracticeSession : Node
             while (!_exiting && NModalContainer.Instance?.OpenModal is not null)
                 await Game.ToSignal(Game.GetTree(), SceneTree.SignalName.ProcessFrame);
             if (_exiting) return;
-            await Game.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-            if (_exiting || !PlayerReady()) return;
-            _overlayShown = true;
-            LibrarianPracticeOverlay.Create(this);
+            if (!PlayerReady()) return;
+            if (_hints is null)
+            {
+                _hints = RitsuUiLayerService.CreateLayer("PracticeHints", RitsuUiLayer.CombatOverlay,
+                    new RitsuOverlayVisibilityPolicy
+                    {
+                        CombatOnly = true, HideWhenCapstoneOpen = true, HideWhenWorkspaceOpen = true,
+                        HideWhenBlockingOverlayActive = true, HideDuringTransition = true
+                    }, registerHoverTips: false);
+                Guidance = new LibrarianPracticeOverlay { Session = this, Visible = false };
+                _hints.Root.AddChild(Guidance);
+            }
+            _turnBeforeAction = Player.PlayerCombatState!.TurnNumber;
+            AwaitingAction = true;
+            // CanPlay was evaluated before the guided action became available.
+            if (CurrentCard is { } card && NPlayerHand.Instance?.GetCardHolder(card) is NHandCardHolder holder)
+                holder.UpdateCard();
             MainFile.Logger.Info($"LIBRARIAN_PRACTICE_STEP step={Step} turn={Player.PlayerCombatState!.TurnNumber} card={CurrentCard?.Id.Entry ?? "none"}");
         }
         catch (Exception error)
@@ -322,26 +366,10 @@ public partial class LibrarianPracticeSession : Node
         CurrentCard = null;
     }
 
-    internal void Continue()
-    {
-        if (_busy || _exiting || AwaitingAction || !_overlayShown || !PlayerReady()) return;
-        var modal = NModalContainer.Instance?.OpenModal;
-        if (modal is not null && modal is not LibrarianPracticeOverlay) return;
-        if (modal is LibrarianPracticeOverlay) NModalContainer.Instance!.Clear();
-        _overlayShown = false;
-        if (Step == 11) { _ = ExitAsync(completed: true); return; }
-        _turnBeforeAction = Player.PlayerCombatState!.TurnNumber;
-        AwaitingAction = true;
-        // The native hand cached CanPlay while the explanation blocked actions.
-        // Refresh only this real target after changing the lesson gate; UpdateCard
-        // re-evaluates native rules and removes the cached unplayable cost icon.
-        if (CurrentCard is { } card && card.Pile?.Type == PileType.Hand
-            && NPlayerHand.Instance?.GetCardHolder(card) is NHandCardHolder holder
-            && GodotObject.IsInstanceValid(holder) && holder.IsInsideTree()
-            && ReferenceEquals(holder.CardNode?.Model, card))
-            holder.UpdateCard();
-        MainFile.Logger.Info($"LIBRARIAN_PRACTICE_ACTION_READY step={Step} endTurn={AllowEndTurn}");
-    }
+    internal int FirstTideValue { get; private set; }
+    internal int WavesBeforePass { get; private set; }
+
+    internal bool CanFinish => AwaitingAction && !_actionRequested && Step is 4 or 12;
 
     internal bool AllowsCard(CardModel card)
         => !_exiting && AwaitingAction && !IsEndTurnStep && ReferenceEquals(card, CurrentCard);
@@ -351,15 +379,17 @@ public partial class LibrarianPracticeSession : Node
         if (action is PlayCardAction play && ReferenceEquals(play.Player, Player))
         {
             var card = play.NetCombatCard.ToCardModelOrNull();
-            if (_actionRequested || card is null || !AllowsCard(card) || !PlayerReady()) return false;
+            if (!GuidanceLayerVisible() || _actionRequested || card is null || !AllowsCard(card) || !PlayerReady()) return false;
             _actionRequested = true;
             _requestedAction = action;
         }
         else if (action is EndPlayerTurnAction && action.OwnerId == Player.NetId)
         {
-            if (!AllowEndTurn || !PlayerReady()) return false;
+            if (!GuidanceLayerVisible() || !AllowEndTurn || !PlayerReady()) return false;
             _actionRequested = true;
             _requestedAction = action;
+            if (Step == 2) FirstTideValue = LibrarianRuntime.Get(Player).Orbs.Value(OrbKind.Tide);
+            if (Step == 3) WavesBeforePass = LibrarianRuntime.Get(Player).Waves.Amount;
             _turnBeforeAction = Player.PlayerCombatState!.TurnNumber;
         }
         else if (action is UndoEndPlayerTurnAction && action.OwnerId == Player.NetId) return false;
@@ -385,7 +415,6 @@ public partial class LibrarianPracticeSession : Node
         if (finishedAction && PlayerReady())
         {
             AwaitingAction = false;
-            _overlayShown = false;
             Step++;
             _ = PrepareStepAsync();
         }
@@ -401,12 +430,11 @@ public partial class LibrarianPracticeSession : Node
             if (!IsEndTurnStep && CurrentCard?.Pile?.Type != PileType.Hand)
             {
                 AwaitingAction = false;
-                _overlayShown = false;
                 _ = PrepareStepAsync();
             }
             MainFile.Logger.Info($"LIBRARIAN_PRACTICE_RETRY step={Step}");
         }
-        else if (!AwaitingAction && !_overlayShown && NModalContainer.Instance?.OpenModal is null)
+        else if (!AwaitingAction && NModalContainer.Instance?.OpenModal is null)
         {
             // Retry if a pause/menu transition occupied the modal slot for a frame.
             _ = PrepareStepAsync();
@@ -414,17 +442,14 @@ public partial class LibrarianPracticeSession : Node
     }
 
     internal Task ExitAsync(bool completed = false)
-        => _exitTask ??= ExitCoreAsync(completed && Step == 11 && !AwaitingAction);
+        => _exitTask ??= ExitCoreAsync(completed && CanFinish);
 
     private async Task ExitCoreAsync(bool completed)
     {
         _exiting = true;
-        AwaitingAction = false;
-        UnsubscribeCard();
+        StopGuidance();
         try
         {
-            if (NModalContainer.Instance?.OpenModal is LibrarianPracticeOverlay)
-                NModalContainer.Instance.Clear();
             if (_runOwned && RunManager.Instance.IsInProgress)
             {
                 // All lesson cards are self-targeted and never require a player choice.
@@ -467,8 +492,7 @@ public partial class LibrarianPracticeSession : Node
     {
         if (!_runOwned || _exiting || _restored) return;
         _exiting = true;
-        AwaitingAction = false;
-        UnsubscribeCard();
+        StopGuidance();
         RestoreProgress();
         MainFile.Logger.Info($"LIBRARIAN_PRACTICE_EXIT completed=False step={Step} reason=native_cleanup");
         QueueFree();
@@ -497,7 +521,7 @@ public partial class LibrarianPracticeSession : Node
         {
             _exiting = true;
             if (_runOwned && RunManager.Instance.IsInProgress) RunManager.Instance.CleanUp(graceful: false);
-            UnsubscribeCard();
+            StopGuidance();
             RestoreProgress();
         }
     }

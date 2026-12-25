@@ -20,6 +20,6 @@ public sealed class ShiftingPagesPower : ImplementedLibrarianPower, IOrbEventLis
     {
         if (!OwnEvent(session, change) || change.Kind != OrbEventKind.ForegroundChanged) return;
         Flash();
-        await PassiveBlock(Amount);
+        await PassiveBlock(session, "ShiftingPages");
     }
 }

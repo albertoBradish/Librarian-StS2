@@ -12,7 +12,10 @@ internal sealed class LibrarianSpineBank
 {
     internal static readonly string[] BodyNames = [
         "idle_loop", "low_health_loop", "relaxed_loop", "overgrowth_loop", "hive_loop", "glory_loop",
-        "attack", "cast", "cast_guard", "cast_draw", "cast_transfer", "power", "hurt", "die", "revive", "idle_still", "book_flip"
+        "attack", "cast", "cast_guard", "cast_draw", "cast_transfer", "power", "hurt", "die", "revive", "idle_still",
+        "book_flip", "book_retract", "book_guide",
+        "attack_flame", "attack_stitch", "attack_tide", "cast_score", "stitch_low", "stitch_high", "score_coda",
+        .. LibrarianCardMotionCatalog.Semantics
     ];
     internal static readonly string[] ExpressionNames = [
         "expression_dot", "expression_friendly_arc", "expression_check", "expression_star", "expression_heart",
@@ -53,12 +56,21 @@ internal sealed class LibrarianSpineBank
             string semantic = clip.Name.StartsWith("reduced/", StringComparison.Ordinal) ? clip.Name[8..] : clip.Name;
             bool isBody = BodyNames.Contains(semantic, StringComparer.Ordinal);
             bool isExpression = ExpressionNames.Contains(semantic, StringComparer.Ordinal);
-            if (clip.Track is not 0 and not 1 || (isBody && clip.Track != 0) || (isExpression && clip.Track != 1) || (!isBody && !isExpression))
+            int expectedTrack = semantic switch
+            {
+                "book_flip" or "book_retract" => 2,
+                "book_guide" => 3,
+                _ => isExpression ? 1 : 0
+            };
+            if ((!isBody && !isExpression) || clip.Track != expectedTrack)
                 throw new InvalidDataException("Clip identity and body/expression track disagree: " + clip.Name);
             if (!float.IsFinite(clip.Duration) || clip.Duration < 0 || !float.IsFinite(clip.MixIn) || clip.MixIn < 0)
                 throw new InvalidDataException("Invalid duration/mix: " + clip.Name);
             if (clip.ReleaseTime is { } release && (!float.IsFinite(release) || release < 0 || release > clip.Duration))
                 throw new InvalidDataException("Release is outside the authored clip: " + clip.Name);
+            if (clip.Track >= 2 && (clip.Loop || clip.ReleaseTime is not null
+                || clip.FirstAttachmentKeys.Values.Any(time => time is not null)))
+                throw new InvalidDataException("A page overlay may not replace attachments or emit a card release: " + clip.Name);
             if (clip.Track == 0)
             {
                 if (clip.FirstAttachmentKeys.Count != Slots.Count || Slots.Any(s => !clip.FirstAttachmentKeys.ContainsKey(s)))
@@ -75,8 +87,8 @@ internal sealed class LibrarianSpineBank
         if (requireFullBank)
         {
             var required = BodyNames.Concat(ExpressionNames).SelectMany(n => new[] { n, "reduced/" + n }).ToHashSet(StringComparer.Ordinal);
-            if (_clips.Count != 60 || !_clips.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(required))
-                throw new InvalidDataException("Expected the authored 60-clip bank: normal30 plus reduced/30.");
+            if (!_clips.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(required))
+                throw new InvalidDataException("Expected the complete authored body and expression bank including reduced variants.");
             foreach (string semantic in BodyNames.Concat(ExpressionNames))
             {
                 var normal = _clips[semantic];
@@ -88,7 +100,8 @@ internal sealed class LibrarianSpineBank
                     throw new InvalidDataException("Frozen normal/reduced duration mirror differs: " + semantic);
                 if (IsCardGesture(semantic))
                 {
-                    float release = semantic == "attack" ? .15f : .25f;
+                    float release = LibrarianCardMotionCatalog.ByClip.TryGetValue(semantic, out var route)
+                        ? route.ReleaseSeconds : IsAttackGesture(semantic) ? .15f : .25f;
                     if (normal.ReleaseTime is not { } n || reduced.ReleaseTime is not { } r
                         || Math.Abs(n - release) > .0001f || Math.Abs(r - release) > .0001f || Math.Abs(n - r) > .0001f)
                         throw new InvalidDataException("Frozen full-bank visual release differs: " + semantic);
@@ -130,20 +143,26 @@ internal sealed class LibrarianSpineBank
         string target = to.Name.StartsWith("reduced/", StringComparison.Ordinal) ? to.Name[8..] : to.Name;
         float duration = from is not null && _pairMixes.TryGetValue((from, to.Name), out float authored)
             ? authored : to.MixIn;
-        // Cap entry blends before the authored release, and give the return pose a softer recovery.
-        // Native mix_time advances in wall time, independently of this entry's Fast time_scale.
-        duration = target switch
+        // Keep contact beats crisp while giving the previous silhouette several frames to
+        // travel into the new pose. Recovery has no gameplay deadline.
+        if (from is not null)
         {
-            "attack" => Math.Min(duration, .04f),
-            "cast" or "cast_guard" or "cast_draw" or "cast_transfer" or "power" => Math.Min(duration, .06f),
-            "hurt" => Math.Min(duration, .03f),
-            _ when to.Loop && from is not null => Math.Max(duration, .12f),
-            _ => duration
-        };
+            if (to.Loop) duration = Math.Max(duration, .23f);
+            else if (to.ReleaseTime is { } release)
+                duration = Math.Max(duration, Math.Min(.136f, release * .58f));
+            else if (target == "hurt") duration = Math.Max(duration, .075f);
+            else if (target is "stitch_low" or "stitch_high" or "score_coda" || target.EndsWith("_reaction", StringComparison.Ordinal))
+                duration = Math.Max(duration, .10f);
+        }
+        // Native mix_time advances in wall time, independently of the entry's Fast time_scale.
         return speed == LibrarianSpineSpeed.Fast ? duration * .5f : duration;
     }
 
-    internal static bool IsCardGesture(string name) => name is "attack" or "cast" or "cast_guard" or "cast_draw" or "cast_transfer" or "power";
+    internal static bool IsAttackGesture(string name) => name is "attack" or "attack_flame" or "attack_stitch" or "attack_tide"
+        || LibrarianCardMotionCatalog.ByClip.TryGetValue(name, out var route) && route.AttackRelease;
+    internal static bool IsCardGesture(string name) => IsAttackGesture(name) ||
+        name is "cast" or "cast_guard" or "cast_draw" or "cast_transfer" or "power" or "cast_score"
+        || LibrarianCardMotionCatalog.ByClip.ContainsKey(name);
     internal static string ReturnSemantic(LibrarianSpineContext context, LibrarianSpineSettings settings)
         => context.Room switch
         {

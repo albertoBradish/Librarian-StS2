@@ -41,7 +41,7 @@ public abstract class OrbUtilityCard(int cost, CardType type, CardRarity rarity,
     protected Task Block(CardPlay play, decimal amount)
         => CreatureCmd.GainBlock(Owner.Creature, amount, ValueProp.Move, play);
     protected Task Draw(PlayerChoiceContext context, int amount)
-        => LibrarianRuntime.DrawOrDeferAsync(Session, context, amount);
+        => LibrarianRuntime.DrawCardOrDefer(Session, context, amount, GetType().Name);
     protected Task Hit(PlayerChoiceContext context, CardPlay play, decimal amount, bool all = false)
     {
         var attack = DamageCmd.Attack(amount).FromLibrarianCard(this, play);

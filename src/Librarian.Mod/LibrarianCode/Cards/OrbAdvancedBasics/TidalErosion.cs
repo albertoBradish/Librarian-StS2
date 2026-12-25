@@ -13,6 +13,9 @@ namespace Librarian.LibrarianCode.Cards.OrbAdvancedBasics;
 /// <summary>Source 33/r34. Independent activation condition; the two Weak applications retain text order.</summary>
 public sealed class TidalErosion() : OrbAdvancedCard(1, CardType.Attack, CardRarity.Uncommon, TargetType.AllEnemies)
 {
+    protected override bool ShouldGlowGoldInternal =>
+        PreviewSession(this) is { HasCharacterOrbs: true } session && session.Orbs.IsActivated(OrbKind.Tide);
+
     protected override IEnumerable<DynamicVar> CanonicalVars =>
         [new DamageVar(8m, ValueProp.Move), new PowerVar<WeakPower>(1m)];
     protected override IEnumerable<IHoverTip> AdditionalHoverTips => [HoverTipFactory.FromPower<WeakPower>()];

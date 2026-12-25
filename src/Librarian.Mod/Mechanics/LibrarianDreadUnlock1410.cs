@@ -18,13 +18,20 @@ internal static class LibrarianDreadUnlock1410
     private static bool HasOriginalA10(ProgressSaveManager manager)
     {
         var progress = manager.Progress;
-        return progress.GetStatsForCharacter<Ironclad>() is { MaxAscension: >= 10 }
-            && progress.GetStatsForCharacter<Silent>() is { MaxAscension: >= 10 }
-            && progress.GetStatsForCharacter<Regent>() is { MaxAscension: >= 10 }
-            && progress.GetStatsForCharacter<Necrobinder>() is { MaxAscension: >= 10 }
-            && progress.GetStatsForCharacter<Defect>() is { MaxAscension: >= 10 }
-            && progress.GetStatsForCharacter<Fool>() is { MaxAscension: >= 10 };
+        return ReachedDreadThreshold(progress.GetStatsForCharacter<Ironclad>())
+            && ReachedDreadThreshold(progress.GetStatsForCharacter<Silent>())
+            && ReachedDreadThreshold(progress.GetStatsForCharacter<Regent>())
+            && ReachedDreadThreshold(progress.GetStatsForCharacter<Necrobinder>())
+            && ReachedDreadThreshold(progress.GetStatsForCharacter<Defect>())
+            && ReachedDreadThreshold(progress.GetStatsForCharacter<Fool>());
     }
+
+    private static bool ReachedDreadThreshold(CharacterStats? stats) =>
+#if LIBRARIAN_API_0115
+        stats is { HighestAscensionWon: >= 10 };
+#else
+        stats is { MaxAscension: >= 10 };
+#endif
 
     [HarmonyTranspiler]
     private static IEnumerable<CodeInstruction> ReplaceDreadRequirements(IEnumerable<CodeInstruction> instructions)

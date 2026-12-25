@@ -57,6 +57,7 @@ public sealed class WaveStrike() : Librarian.LibrarianCode.Cards.OrbUtility.OrbU
 /// <summary>v0.3.0 approved revision, catalog 11. Stable model ID retained.</summary>
 public sealed class ScatteredFlames() : Librarian.LibrarianCode.Cards.OrbUtility.OrbUtilityCard(1, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy)
 {
+    protected override HashSet<CardTag> CanonicalTags => [CardTag.Strike];
     protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(4m, ValueProp.Move)];
     protected override Task OnPlay(PlayerChoiceContext context, CardPlay play)
         => DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromLibrarianCard(this, play).Targeting(play.Target!)
@@ -82,19 +83,7 @@ public sealed class Springwater() : Librarian.LibrarianCode.Cards.OrbUtility.Orb
     public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
     protected override IEnumerable<DynamicVar> CanonicalVars => [new CardsVar(1)];
     protected override Task OnPlay(PlayerChoiceContext context, CardPlay play)
-    {
-        var session = LibrarianRuntime.For(Owner.Creature);
-        return session is null ? DrawAndBottom(context) : session.AfterCleanupOrNow(context, DrawAndBottom);
-    }
-    private async Task DrawAndBottom(PlayerChoiceContext context)
-    {
-        await CardPileCmd.Draw(context, Amount("Cards"), Owner);
-        var selected = (await CardSelectCmd.FromHand(context, Owner,
-            new MegaCrit.Sts2.Core.CardSelection.CardSelectorPrefs(
-                new MegaCrit.Sts2.Core.Localization.LocString("card_selection", "LIBRARIAN-TO_DRAW_BOTTOM"), 1), null, this)).FirstOrDefault();
-        if (selected is not null)
-            CardCmd.PreviewCardPileAdd(await CardPileCmd.Add(selected, PileType.Draw, CardPilePosition.Bottom), 2.2f);
-    }
+        => DrawThenPlaceAtBottom.Run(this, context, Amount("Cards"));
     protected override void OnUpgrade() => DynamicVars.Cards.UpgradeValueBy(1m);
 }
 
@@ -191,16 +180,8 @@ public sealed class SproutingSeed() : Librarian.LibrarianCode.Cards.OrbUtility.O
 public sealed class Nourish() : Librarian.LibrarianCode.Cards.OrbUtility.OrbUtilityCard(1, CardType.Skill, CardRarity.Uncommon, TargetType.Self)
 {
     protected override IEnumerable<DynamicVar> CanonicalVars => [new CardsVar(3)];
-    protected override async Task OnPlay(PlayerChoiceContext context, CardPlay play)
-    {
-        if (Owner.Character is Librarian.LibrarianCode.Character.LibrarianCharacter)
-            await Draw(context, Amount("Cards"));
-        else
-            await CardPileCmd.Draw(context, Amount("Cards"), Owner);
-        var discarded = (await CardSelectCmd.FromHand(context, Owner,
-            new MegaCrit.Sts2.Core.CardSelection.CardSelectorPrefs(new MegaCrit.Sts2.Core.Localization.LocString("card_selection", "LIBRARIAN-TO_DRAW_BOTTOM"), 1), null, this)).FirstOrDefault();
-        if (discarded is not null) CardCmd.PreviewCardPileAdd(await CardPileCmd.Add(discarded, PileType.Draw, CardPilePosition.Bottom), 2.2f);
-    }
+    protected override Task OnPlay(PlayerChoiceContext context, CardPlay play)
+        => DrawThenPlaceAtBottom.Run(this, context, Amount("Cards"));
     protected override void OnUpgrade()
     {
         DynamicVars["Cards"].UpgradeValueBy(1m);
@@ -260,4 +241,24 @@ public sealed class BurnTheRiver() : Librarian.LibrarianCode.Cards.OrbUtility.Or
         await Settle(context, Session, OrbKind.Fire);
     }
     protected override void OnUpgrade() => DynamicVars["Fire"].UpgradeValueBy(3m);
+}
+
+internal static class DrawThenPlaceAtBottom
+{
+    // Both actions belong to this play, including when another Fuel layer is waiting.
+    internal static async Task Run(MegaCrit.Sts2.Core.Models.CardModel source, PlayerChoiceContext context, int count)
+    {
+        var owner = source.Owner;
+        string effect = source.GetType().Name;
+        if ((await CardPileCmd.Draw(context, count, owner)).Any())
+            LibrarianCardVisualRemaster.PagesMoved(owner, owner, effect);
+        var selected = (await CardSelectCmd.FromHand(context, owner,
+            new MegaCrit.Sts2.Core.CardSelection.CardSelectorPrefs(
+                new MegaCrit.Sts2.Core.Localization.LocString("card_selection", "LIBRARIAN-TO_DRAW_BOTTOM"), 1),
+            null, source)).FirstOrDefault();
+        if (selected is null) return;
+        var move = await CardPileCmd.Add(selected, PileType.Draw, CardPilePosition.Bottom);
+        CardCmd.PreviewCardPileAdd(move, 2.2f);
+        if (move.success) LibrarianCardVfx050.Page(owner, "bottom-return", effect);
+    }
 }

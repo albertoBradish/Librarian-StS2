@@ -20,6 +20,9 @@ public sealed class AfterRainPower : ImplementedLibrarianPower
             || target.Side == Owner.Side || !result.WasTargetKilled
             || target.Powers.Any(p => !p.ShouldOwnerDeathTriggerFatal())) return;
         Flash();
+        int before = Owner.CurrentHp;
         await CreatureCmd.Heal(Owner, Amount);
+        if (Owner.Player is { } player && Owner.CurrentHp > before)
+            Librarian.Mechanics.LibrarianCardVisualRemaster.SuccessfulHeal(player, "UnretreatingTide");
     }
 }

@@ -12,6 +12,8 @@ public static class StringExtensions
         return ResourcePath(MainFile.ResPath, "images", path);
     }
 
+    // These helpers are the optional Folio skin's path hooks for both sizes.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static string CardImagePath(this string path)
     {
         path = ResourcePath(MainFile.ResPath, "images", "card_portraits", path);
@@ -21,6 +23,7 @@ public static class StringExtensions
         return ResourcePath(MainFile.ResPath, "images", "card_portraits", "card.png");
     }
 
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static string BigCardImagePath(this string path)
     {
         path = ResourcePath(MainFile.ResPath, "images", "card_portraits", "big", path);

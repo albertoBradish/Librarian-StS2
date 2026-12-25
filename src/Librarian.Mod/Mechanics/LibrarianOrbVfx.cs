@@ -127,7 +127,8 @@ internal static class LibrarianOrbVfx
                 if (display.TryGetOrbCenter(targetOrb, out var actualTarget))
                     LibrarianSpellVisuals.SettlementAt(actualTarget, source, 32);
             }
-            else if (creature is not null) LibrarianSpellVisuals.Settlement(creature, source);
+            else if (creature is not null && source != OrbKind.Tide)
+                LibrarianSpellVisuals.Settlement(creature, source);
         }
         catch (OperationCanceledException) { }
         catch (Exception e) { MainFile.Logger.Warn($"ORB_VFX_SKIPPED {e.GetType().Name}: {e.Message}"); }

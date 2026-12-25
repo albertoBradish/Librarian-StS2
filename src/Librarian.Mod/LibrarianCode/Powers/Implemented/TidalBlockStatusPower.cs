@@ -1,4 +1,5 @@
 using Librarian.Mechanics;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Models;
 
 namespace Librarian.LibrarianCode.Powers.Implemented;
@@ -8,6 +9,9 @@ public sealed class TidalBlockStatusPower : ImplementedLibrarianPower
 {
     public static void Synchronize(LibrarianSession session)
     {
+        // Victory removes powers before clearing Block, which calls this mirror again.
+        if (!CombatManager.Instance.IsInProgress) return;
+
         int remaining = session.Waves.Amount;
         var owner = session.Player.Creature;
         var status = owner.GetPower<TidalBlockStatusPower>();

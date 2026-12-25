@@ -1,7 +1,8 @@
-using Godot;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Models;
 using Librarian.LibrarianCode.Character;
+using Librarian.LibrarianCode.Extensions;
+using Librarian.Mechanics;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using STS2RitsuLib.Scaffolding.Content;
 
@@ -17,11 +18,16 @@ public abstract class LibrarianRitsuCard(int cost, CardType type, CardRarity rar
     // Preserve the previous BaseLib dynamic-block capability used by native descriptions and previews.
     public override bool GainsBlock => DynamicVars.Any(pair => pair.Value is BlockVar or CalculatedBlockVar);
 
-    public override string PortraitPath => ExistingOrFallback(
-        "res://Librarian/images/card_portraits/" + Id.Entry["LIBRARIAN-".Length..].ToLowerInvariant() + ".png");
+    protected virtual string PortraitFileName => Id.Entry["LIBRARIAN-".Length..].ToLowerInvariant() + ".png";
+
+    internal string ResolveIllustration(bool large) => LibrarianCardArtwork.ForPreference(
+        large ? PortraitFileName.BigCardImagePath() : PortraitFileName.CardImagePath());
+
+    public override string PortraitPath => ResolveIllustration(large: LibrarianCardArtwork.UsesLargePortrait(this));
     public override string CustomPortraitPath => PortraitPath;
     public override string BetaPortraitPath => PortraitPath;
     public override string CustomBetaPortraitPath => PortraitPath;
-    private static string ExistingOrFallback(string path) => ResourceLoader.Exists(path)
-        ? path : "res://Librarian/images/card_portraits/card.png";
+#if LIBRARIAN_API_0111
+    protected override string PortraitPngPath => ResolveIllustration(large: true);
+#endif
 }

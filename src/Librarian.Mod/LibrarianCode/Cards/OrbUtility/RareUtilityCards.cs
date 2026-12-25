@@ -21,9 +21,15 @@ public sealed class ThreefoldUnity() : OrbUtilityCard(3, CardType.Skill, CardRar
         if (chosen is not { } target) return;
         // Preserve identities. Loss callbacks resolve normally, then the actual lost amount is transferred.
         int total = 0;
+        int donors = 0;
         foreach (var kind in session.Orbs.Positions.Where(k => k != target).ToArray())
-            total = checked(total + await Lose(context, session, kind, scope: OrbScope.All));
-        await LibrarianRuntime.Dispatch(session, context, session.Orbs.Strengthen(target, total, OrbScope.All, Origin));
+        {
+            int lost = await Lose(context, session, kind, scope: OrbScope.All);
+            total = checked(total + lost);
+            if (lost > 0) donors |= 1 << (int)kind;
+        }
+        var transfer = session.Orbs.Strengthen(target, total, OrbScope.All, Origin);
+        await LibrarianRuntime.DispatchWithDonors(session, context, transfer, transfer.ActualAmount > 0 ? donors : 0);
         await Settle(context, session, target);
     }
     protected override void OnUpgrade() => AddKeyword(CardKeyword.Retain);
@@ -55,7 +61,7 @@ public sealed class BookBurning() : OrbUtilityCard(2, CardType.Attack, CardRarit
     protected override async Task OnPlay(PlayerChoiceContext context, CardPlay play)
     {
         int lost = await Lose(context, Session, OrbKind.Fire);
-        await DamageCmd.Attack(lost).FromLibrarianCard(this, play).TargetingAllOpponents(CombatState!)
+        await DamageCmd.Attack(lost).FromLibrarianCardWithPayment(this, play, paidFire: lost).TargetingAllOpponents(CombatState!)
             .WithHitCount(Amount("Repeat")).WithHitFx("vfx/vfx_attack_slash").Execute(context);
     }
     protected override void OnUpgrade() => DynamicVars.Repeat.UpgradeValueBy(1m);
@@ -222,8 +228,7 @@ public sealed class DeepSeaBarrier() : OrbUtilityCard(2, CardType.Skill, CardRar
             if (await LibrarianGameApi.ExhaustSucceeded(context, card)) exhausted++;
         }
         int waves = checked(exhausted * perCard);
-        session.Waves.Add(waves);
-        LibrarianRuntime.VerifyBlock(session);
+        await LibrarianRuntime.GainWaves(session, context, waves, this);
     }
     protected override void OnUpgrade() => DynamicVars["Waves"].UpgradeValueBy(1m);
 }

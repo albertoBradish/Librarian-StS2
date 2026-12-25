@@ -35,10 +35,14 @@ internal static class LibrarianSpineIntegration
         CheckHash(pins.SkeletonPath, pins.SkeletonSha256);
         CheckHash(pins.AtlasPath, pins.AtlasSha256);
         CheckHash(pins.BankPath, pins.BankSha256);
-        var bank = LibrarianSpineBank.Read(Godot.FileAccess.GetFileAsString(pins.ReceiptPath));
+        var bank = LibrarianSpineBank.Read(LibrarianStorage.ReadPackText(pins.ReceiptPath));
         if (!SameHash(bank.SkeletonSha256, pins.SkeletonSha256) || !SameHash(bank.ContractSha256, pins.ContractSha256))
             throw new InvalidDataException("Runtime receipt differs from the pinned authored skeleton/contract.");
+#if LIBRARIAN_STORAGE
+        var native = LibrarianStorage.Data.Load<Resource>(LibrarianStorage.PackName(pins.BankPath))
+#else
         var native = ResourceLoader.Load<Resource>(pins.BankPath, "SpineSkeletonDataResource")
+#endif
             ?? throw new InvalidDataException("Could not load the actual native bank.");
         if (native.GetClass() != "SpineSkeletonDataResource" || !native.HasMethod("is_skeleton_data_loaded")
             || !Bool(native, "is_skeleton_data_loaded") || native.ResourcePath != pins.BankPath)
@@ -57,7 +61,7 @@ internal static class LibrarianSpineIntegration
         using var value = native.Call("get_animations");
         using var array = value.AsGodotArray();
         var expected = bank.Names.ToHashSet(StringComparer.Ordinal);
-        if (array.Count != 60) throw new InvalidDataException("Native bank must contain exactly 60 authored clips.");
+        if (array.Count != expected.Count) throw new InvalidDataException("Native bank count differs from the authored motion receipt.");
         for (int i = 0; i < array.Count; i++)
         {
             using var item = array[i];
@@ -142,7 +146,13 @@ internal static class LibrarianSpineIntegration
     private static bool SameHash(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     private static void CheckHash(string path, string expected)
     {
-        if (!Godot.FileAccess.FileExists(path) || !SameHash(Godot.FileAccess.GetSha256(path), expected))
+#if !LIBRARIAN_STORAGE
+        if (!path.StartsWith("res://Librarian/spine/", StringComparison.Ordinal) || path.Contains("..")
+            || !Godot.FileAccess.FileExists(path) || !SameHash(Godot.FileAccess.GetSha256(path), expected))
+#else
+        var bytes = LibrarianStorage.Data.ReadPackBytes(LibrarianStorage.PackName(path));
+        if (bytes is null || !SameHash(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), expected))
+#endif
             throw new InvalidDataException("Packed authored resource hash differs: " + path);
     }
     private static void CheckDependency(Resource bank, StringName property, string path, string type)

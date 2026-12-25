@@ -2,8 +2,8 @@
     <Import Project=".\Sts2PathDiscovery.props"/>
     <PropertyGroup>
         <TargetFramework>net9.0</TargetFramework>
-        <Version>1.4.11</Version>
-        <AssemblyVersion>1.4.11.0</AssemblyVersion>
+        <Version>2.0.0</Version>
+        <AssemblyVersion>2.0.0.0</AssemblyVersion>
         <ImplicitUsings>true</ImplicitUsings>
         <Nullable>enable</Nullable> <!--Makes code analysis regarding null values stricter.-->
         <Publicize>False</Publicize> <!--Allows access to originally private/protected members but may (unlikely to) cause errors.-->
@@ -16,16 +16,43 @@
         <!-- RitsuLib uses the preceding minor's variant on these patch releases. -->
         <RitsuLibReferenceTarget Condition="'$(LibrarianGameVersion)' == '0.111.1'">0.111.0</RitsuLibReferenceTarget>
         <RitsuLibReferenceTarget Condition="'$(LibrarianGameVersion)' == '0.113.1'">0.113.0</RitsuLibReferenceTarget>
+        <RitsuLibReferenceTarget Condition="'$(LibrarianGameVersion)' == '0.115.0'">0.114.0</RitsuLibReferenceTarget>
         <DefineConstants Condition="'$(LibrarianGameVersion)' == '0.111.0'">$(DefineConstants);LIBRARIAN_API_0111</DefineConstants>
         <DefineConstants Condition="'$(LibrarianGameVersion)' == '0.111.1'">$(DefineConstants);LIBRARIAN_API_0111;LIBRARIAN_API_01111</DefineConstants>
         <DefineConstants Condition="'$(LibrarianGameVersion)' == '0.113.0'">$(DefineConstants);LIBRARIAN_API_0111;LIBRARIAN_API_0113</DefineConstants>
         <DefineConstants Condition="'$(LibrarianGameVersion)' == '0.113.1'">$(DefineConstants);LIBRARIAN_API_0111;LIBRARIAN_API_0113;LIBRARIAN_API_01131</DefineConstants>
         <DefineConstants Condition="'$(LibrarianGameVersion)' == '0.114.0'">$(DefineConstants);LIBRARIAN_API_0111;LIBRARIAN_API_0113;LIBRARIAN_API_0114</DefineConstants>
+        <DefineConstants Condition="'$(LibrarianGameVersion)' == '0.115.0'">$(DefineConstants);LIBRARIAN_API_0111;LIBRARIAN_API_0113;LIBRARIAN_API_0114;LIBRARIAN_API_0115</DefineConstants>
         <DefineConstants Condition="'$(LibrarianGameVersion)' == '0.107.1'">$(DefineConstants);LIBRARIAN_API_0107</DefineConstants>
     </PropertyGroup>
 
-    <Import Project="../../.research/tools/ritsulib/v0.6.13/RitsuLib.References.props" Condition="'$(LibrarianGameVersion)' != '0.114.0'" />
-    <Import Project="../../.research/tools/ritsulib/v0.6.16/RitsuLib.References.props" Condition="'$(LibrarianGameVersion)' == '0.114.0'" />
+    <PropertyGroup Condition="'$(IncludeReminiscence)' == 'true' and '$(LibrarianGameVersion)' == '0.115.0'">
+        <DefineConstants>$(DefineConstants);REMINISCENCE</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(IncludeReminiscence)' != 'true' or '$(LibrarianGameVersion)' != '0.115.0'">
+        <Compile Remove="LibrarianCode/Relics/Reminiscence/**/*.cs;LibrarianCode/Potions/Reminiscence/**/*.cs" />
+    </ItemGroup>
+    <Target Name="CheckReminiscence" BeforeTargets="CoreCompile" Condition="'$(IncludeReminiscence)' == 'true' and '$(LibrarianGameVersion)' != '0.115.0'">
+        <Error Text="Reminiscence currently targets 0.115.0 only." />
+    </Target>
+    <!-- Distribution builds contain the native mod initializer, never the private in-game audit harness. -->
+    <PropertyGroup Condition="'$(Configuration)' == 'Release' or '$(LibrarianWorkshop)' == 'true'">
+        <DefineConstants>$(DefineConstants);LIBRARIAN_WORKSHOP</DefineConstants>
+        <DefineConstants Condition="'$(LibrarianGameVersion)' == '0.115.0'">$(DefineConstants);LIBRARIAN_STORAGE</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(Configuration)' == 'Release' or '$(LibrarianWorkshop)' == 'true'">
+        <Compile Remove="Mechanics/Development*.cs;Mechanics/LibrarianSelectionReview137.cs" />
+        <!-- The standalone Librarian must never include the prototype's Harmony patches. -->
+        <Compile Condition="'$(IncludeReminiscence)' != 'true'" Remove="LibrarianCode/Acts/**/*.cs;LibrarianCode/Events/ArchiveTest*.cs;LibrarianCode/Relics/ArchiveTestRelics.cs" />
+        <!-- The PCK now supplies native masks. No per-icon runtime dilation. -->
+        <Compile Remove="Mechanics/LibrarianRelicOutlineBeta3.cs;Mechanics/LibrarianRelicDetail101.cs" />
+    </ItemGroup>
+
+    <Import Project="../../.research/tools/ritsulib/v0.6.23/RitsuLib.References.props" />
+    <ItemGroup>
+        <AssemblyMetadata Include="Librarian.GameApi" Value="$(LibrarianGameVersion)" />
+        <AssemblyMetadata Include="Librarian.RitsuApi" Value="$(RitsuLibReferenceTarget)" />
+    </ItemGroup>
 
     <PropertyGroup>
         <!-- Diasble architecture mismatch warning; mods are ideally built for all platforms (MSIL)
@@ -35,6 +62,8 @@
 
     <ItemGroup>
         <Compile Include="../Librarian.Core/*.cs" Link="SharedCore/%(Filename)%(Extension)" />
+        <EmbeddedResource Include="../../data/FolioMarks.svg" LogicalName="Librarian.FolioMarks.svg" />
+        <EmbeddedResource Include="../../data/CardAnimationRoutes.json" LogicalName="Librarian.CardMotions.json" />
     </ItemGroup>
 
     <ItemGroup Condition="Exists('$(Sts2DataDir)')" >
@@ -99,6 +128,5 @@
                Text="The referenced sts2.dll does not match the selected approved API target." />
     </Target>
 
-    <!-- build_librarian.py owns packaging and isolated deployment. A content build
-         must never replace the root bootstrap DLL or either historical runtime. -->
+    <!-- build_librarian.py produces one native package per active game branch. -->
 </Project>

@@ -30,7 +30,7 @@ public sealed class SeedburialStrike() : OrbUtilityCard(2, CardType.Attack, Card
 /// <summary>V0.4.1: one attack whose amount is the printed base plus current Fire.</summary>
 public sealed class EmberReckoning() : OrbUtilityCard(1, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy)
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(9m, ValueProp.Move), new DynamicVar("Strength", 2m)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(7m, ValueProp.Move), new DynamicVar("Strength", 2m)];
     protected override IEnumerable<MegaCrit.Sts2.Core.HoverTips.IHoverTip> AdditionalHoverTips => [MegaCrit.Sts2.Core.HoverTips.HoverTipFactory.FromPower<MegaCrit.Sts2.Core.Models.Powers.StrengthPower>()];
     protected override async Task OnPlay(PlayerChoiceContext context, CardPlay play)
     {
@@ -38,7 +38,7 @@ public sealed class EmberReckoning() : OrbUtilityCard(1, CardType.Attack, CardRa
         await Hit(context, play, DynamicVars.Damage.BaseValue);
         await PowerCmd.Apply<MegaCrit.Sts2.Core.Models.Powers.StrengthPower>(context, Owner.Creature, Amount("Strength"), Owner.Creature, this);
     }
-    protected override void OnUpgrade() { DynamicVars.Damage.UpgradeValueBy(4m); DynamicVars["Strength"].UpgradeValueBy(1m); }
+    protected override void OnUpgrade() { DynamicVars.Damage.UpgradeValueBy(3m); DynamicVars["Strength"].UpgradeValueBy(1m); }
 }
 
 /// <summary>v0.3.0 approved revision, catalog 45. Stable model ID retained.</summary>
@@ -193,6 +193,9 @@ public sealed class Afforestation() : OrbUtilityCard(1, CardType.Skill, CardRari
 /// <summary>v0.3.0 approved revision, catalog 56. Stable model ID retained.</summary>
 public sealed class OverloadBurn() : Librarian.LibrarianCode.Cards.OrbUtility.OrbUtilityCard(1, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy)
 {
+    protected override bool ShouldGlowGoldInternal =>
+        PreviewSession(this) is { HasCharacterOrbs: true } session && session.Orbs.IsActivated(OrbKind.Fire);
+
     protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(3m, ValueProp.Move)];
     protected override async Task OnPlay(PlayerChoiceContext context, CardPlay play)
     {

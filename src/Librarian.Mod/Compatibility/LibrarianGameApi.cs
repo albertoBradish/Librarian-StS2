@@ -29,13 +29,39 @@ internal static class LibrarianGameApi
 #endif
 
     internal static string GameVersion =>
-#if LIBRARIAN_API_0107
+#if LIBRARIAN_STORAGE
+        MegaCrit.Sts2.Core.Modding.ModHelper.GetGameVersion() ?? "UNKNOWN";
+#elif LIBRARIAN_API_0107
         MegaCrit.Sts2.Core.Debug.ReleaseInfoManager.Instance.ReleaseInfo?.Version ?? "UNKNOWN";
 #else
         MegaCrit.Sts2.Core.Nodes.NGame.GetGameVersion();
 #endif
 
     internal static IEnumerable<EpochModel> AllEpochs => EpochModel.AllEpochIds.Select(EpochModel.Get);
+
+    internal static (int Wins, int Losses) CompletedRuns(CharacterStats? stats)
+    {
+        if (stats is null)
+            return (0, 0);
+#if LIBRARIAN_API_0115
+        CharacterModeStats[] modes = [stats.StandardStats, stats.StandardStatsMultiplayer,
+            stats.BlitzStats, stats.BlitzStatsMultiplayer, stats.DreadStats, stats.DreadStatsMultiplayer];
+        return (modes.Sum(mode => mode.TotalWins), modes.Sum(mode => mode.TotalLosses));
+#else
+        return (stats.TotalWins, stats.TotalLosses);
+#endif
+    }
+
+    internal static void SetStandardRunTotalsForAudit(CharacterStats stats, int wins, int losses)
+    {
+#if LIBRARIAN_API_0115
+        stats.StandardStats.TotalWins = wins;
+        stats.StandardStats.TotalLosses = losses;
+#else
+        stats.TotalWins = wins;
+        stats.TotalLosses = losses;
+#endif
+    }
 
     internal static void BindModalHotkey(this NHotkeyManager hotkeys, string key, Node modal, Action pressed, Action released)
     {
@@ -116,16 +142,21 @@ internal static class LibrarianGameApi
     internal static Task DrawAlly(PlayerChoiceContext parent, decimal count, Player ally, CardModel source)
     {
 #if LIBRARIAN_API_0107
-        return DrawOwned();
-        async Task DrawOwned()
-        {
-            var choice = new HookPlayerChoiceContext(ally, LocalContext.NetId!.Value, GameActionType.Combat);
-            choice.PushModel(source);
-            await choice.AssignTaskAndWaitForPauseOrCompletion(CardPileCmd.Draw(choice, count, ally));
-        }
+        var choice = new HookPlayerChoiceContext(ally, LocalContext.NetId!.Value, GameActionType.Combat);
+        choice.PushModel(source);
+#elif LIBRARIAN_API_0113
+        var choice = new BranchingPlayerChoiceContext(source, LocalContext.NetId!.Value, parent);
 #else
-        return CardPileCmd.DrawWithoutBlockingOnOtherPlayers(parent, count, ally, source);
+        var choice = new BranchingPlayerChoiceContext(source, LocalContext.NetId!.Value, GameActionType.Combat, parent);
 #endif
+        return choice.AssignTaskAndWaitForPauseOrCompletion(DrawAndPresent());
+
+        async Task DrawAndPresent()
+        {
+            int drawn = (await CardPileCmd.Draw(choice, count, ally)).Count();
+            if (drawn > 0)
+                LibrarianCardVisualRemaster.PagesMoved(ally, source.Owner, source.GetType().Name, drawn);
+        }
     }
 
     internal static async Task AutoPlay(PlayerChoiceContext context, Player player, CardModel card)
@@ -169,13 +200,16 @@ internal static class LibrarianGameApi
     // Presentation uses the original command's actual targets and hit callbacks.
     // Keep a distinct name: the 0.111 instance FromCard would hide an extension.
     internal static AttackCommand FromLibrarianCard(this AttackCommand command, CardModel card, CardPlay play)
+        => FromLibrarianCardWithPayment(command, card, play, 0);
+
+    internal static AttackCommand FromLibrarianCardWithPayment(this AttackCommand command, CardModel card, CardPlay play, int paidFire)
     {
 #if LIBRARIAN_API_0107
         command.FromCard(card);
 #else
         command.FromCard(card, play);
 #endif
-        return LibrarianCardRemasterVfx.Attach(command, card, play);
+        return LibrarianCardRemasterVfx.Attach(command, card, play, paidFire);
     }
 
 #if LIBRARIAN_API_0107

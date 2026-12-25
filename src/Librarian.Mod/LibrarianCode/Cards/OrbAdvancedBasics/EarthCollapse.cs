@@ -20,6 +20,7 @@ public sealed class EarthCollapse() : OrbAdvancedCard(3, CardType.Attack, CardRa
     protected override async Task OnPlay(PlayerChoiceContext context, CardPlay play)
     {
         ArgumentNullException.ThrowIfNull(play.Target);
+        using var ground = LibrarianAttackResultVfx.BeginCollapse(this, play.Target);
         // One native attack context: all damage precedes attack-completion hooks.
 #if LIBRARIAN_API_0111
         await using AttackContext attack = await AttackCommand.CreateContextAsync(CombatState!, context, play);

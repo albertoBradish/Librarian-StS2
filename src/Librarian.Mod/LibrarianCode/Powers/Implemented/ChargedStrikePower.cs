@@ -21,6 +21,9 @@ public sealed class ChargedStrikePower : ImplementedLibrarianPower, IOrbAfterEnd
     protected override object InitInternalData() => new Data();
     protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Damage", 0m)];
 
+    private IEnumerable<Window> DueWindows(long turn) => GetInternalData<Data>().Windows.Where(window => window.DueTurn <= turn);
+    internal bool IsDue(long turn) => DueWindows(turn).Any();
+
     public void Schedule(LibrarianSession session, CardModel source)
     {
         GetInternalData<Data>().Windows.Add(new(session.Orbs.OwnerTurn + 1, source));
@@ -49,7 +52,7 @@ public sealed class ChargedStrikePower : ImplementedLibrarianPower, IOrbAfterEnd
         if (!BelongsTo(session) || Owner.IsDead) return;
         var windows = GetInternalData<Data>().Windows;
         // Freeze and remove all windows due now before any payout can record itself or another due payout.
-        var due = windows.Where(window => window.DueTurn <= session.Orbs.OwnerTurn)
+        var due = DueWindows(session.Orbs.OwnerTurn)
             .Select(window => (window.Source, window.Damage)).ToArray();
         windows.RemoveAll(window => window.DueTurn <= session.Orbs.OwnerTurn);
         foreach (var (source, damage) in due)
@@ -63,7 +66,7 @@ public sealed class ChargedStrikePower : ImplementedLibrarianPower, IOrbAfterEnd
             if (target is not null && damage > 0)
             {
                 Flash();
-                await LibrarianCardRemasterVfx.Delayed(source, target);
+                await LibrarianCardRemasterVfx.DelayedRecorded(source, target, damage);
 #if LIBRARIAN_API_0111
                 await CreatureCmd.Damage(context, target, damage, ValueProp.Unpowered, Owner, source, null);
 #else

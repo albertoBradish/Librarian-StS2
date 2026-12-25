@@ -1,0 +1,89 @@
+V2.0.0 · 图书管理员
+
+手动安装：
+- 先退出游戏，单独安装并启用 RitsuLib 0.6.23 或更高版本。工坊订阅用户无需手动安装。
+- 正式版（public）下载 0.111.1-Librarian.dll 和 0.111.1-Librarian.json。公开测试版（public-beta）下载 0.115.0-Librarian.dll 和 0.115.0-Librarian.json。
+- 另下载共用的 Librarian.pck。去掉 DLL 和 JSON 文件名开头的版本号和短横线，将三个文件放进空的 mods/Librarian/ 文件夹。保留存档。
+
+卡牌与法球：
+1. 《余烬锻骨》的伤害下调，9（13）→7（10）。仍锁定烈焰法球1回合，获得2（3）点力量。
+2. 重做《尽潮》。耗能2（1）→2（2），移除保留，升级后获得固有。潮涌6。此后每当你获得浪潮时，改为获得等量的覆甲。
+3. 重做《超限形态》。在你的回合开始时，解锁所有后台法球并注魔前台法球。升级后移除虚无。
+4. 每颗法球的数值上限提高到99999。达到上限后仍可注魔。
+5. 色彩哲学家和桔色海玻璃提供馆员卡牌时，遵循当前解锁进度和单人、多人牌池限制。
+
+回合结算：
+1. 回合开始与结束时，同一阶段的状态按状态栏从左到右结算。覆甲仍会提前提供格挡。
+2. 《插页》和《整理书页》被自动打出时，立即抽牌，再从手牌中选择1张置底。下一层《釜底抽薪》可以打出刚置底的牌。
+
+卡牌说明与悬浮提示：
+- 《封潮避险》删去第二回合的提示。判定不变，首回合仍无法获得缓冲。
+- 《临摹抄本》简化了复制品去向和关键词的说明。效果不变，升级后仍只移除《临摹抄本》本身的消耗。
+- 《封潮避险》满足获得缓冲的条件时，会在手牌中显示金色边框。《借火》《潮蚀》《修行笔记》《临摹抄本》满足各自条件时也会发光。
+- 精简《超限形态》《修行笔记》等7张牌的嵌套提示，修复部分语言下提示框超出屏幕的问题。
+- 修复《封卷修行+》悬浮预览显示普通《修行笔记》的问题。
+- 《封卷修行》和《封卷修行+》的状态分开显示。每份《熟能生巧》单独显示倒计时。
+
+战斗与教学：
+- 修复打击木偶未能提高《禁页打击》伤害的问题。
+- 新增练习战斗，可用起始牌组练习法球换位、注魔与浪潮结算。
+- 回合末格挡预告根据当前状态估算。自动打出的牌仍可能改变最终格挡。
+- 修复船锚在战斗开始时给予的格挡被重复记录的问题。
+- 其他角色使用普通攻击时不再额外创建馆员法球，后续获得《蓄势一击》仍能追击上一个攻击目标。
+
+美术与故事：
+- 重绘91张卡牌和衍生牌《修行笔记》的插画，更新浮空书的出牌动作与法术特效。
+- 调整遗物和药水图标，为《蓄势一击》和《萌发护壁》的状态绘制专属图标。
+- 更新角色介绍、时间线故事与先古对白，新增7张时间线插图。可在设置中切换经典版和重绘版。
+
+文字与兼容：
+- 简体中文遗物《不灭火种》更名为《百年红炭》。卡牌《不灭火种》保留原名。
+- 更新简体中文、英语、日语、韩语、西班牙语和法语的卡牌说明与提示，缩短部分法语和西班牙语教学文字。
+- 需要 RitsuLib 0.6.23 或更高版本。正式版 0.111.1 和公开测试版 0.115.0 使用各自的原生包，安装时请按游戏分支选择。
+- 正式版中的模组偏好仅在本次运行生效。外置翻译和日志导出仅在公开测试版可用。
+
+English
+
+V2.0.0 · The Librarian
+
+Manual installation:
+- Quit the game and install and enable RitsuLib 0.6.23 or later separately. Workshop subscribers can skip the manual download.
+- For public, download 0.111.1-Librarian.dll and 0.111.1-Librarian.json. For public-beta, download 0.115.0-Librarian.dll and 0.115.0-Librarian.json.
+- Download the shared Librarian.pck. Remove the version prefix and hyphen from both file names so you have Librarian.dll and Librarian.json. Place all three files in an empty mods/Librarian/ folder. Keep your saves.
+
+Cards and Orbs:
+1. Emberforged Bones damage reduced from 9 (13) to 7 (10). It still Locks the Fire Orb for 1 turn and grants 2 (3) Strength.
+2. Reworked Still Tide. Its cost changed from 2 (1) to 2 (2). Removed Retain. Upgrading adds Innate. Gain 6 Tide. From then on, whenever you would gain Waves, gain that much Plating instead.
+3. Reworked Overlimit Form. At the start of your turn, Unlock all Back Orbs and Activate the Front Orb. Upgrading removes Ethereal.
+4. Each Orb now holds up to 99,999. You can still Activate an Orb at the cap.
+5. Colorful Philosophers and Orange Sea Glass now respect your unlock progress and the solo or co-op card pool when offering Librarian cards.
+
+Turn order:
+1. At the start and end of your turn, Powers in the same phase resolve from left to right. Plating still grants Block in an earlier phase.
+2. When played automatically, Insert Page and Order the Pages draw immediately, then let you put a card from your Hand on the bottom of your Draw Pile. The next stack of Fuel the Fire can play that card.
+
+Card text and tooltips:
+- Shortened Sealed Tide Shelter's description. Its effect is unchanged. It still cannot grant Buffer on your first turn.
+- Clarified where Transcribe puts each copy and which keywords the copies gain. Its effect is unchanged. Upgrading still removes Exhaust only from Transcribe itself.
+- Sealed Tide Shelter now glows gold in your Hand when it will grant Buffer. Borrowed Flame, Tidal Erosion, Study Notes and Transcribe also glow when their conditions are met.
+- Trimmed nested tooltips on seven cards, including Overlimit Form and Study Notes, to keep them on screen in affected languages.
+- Sealed Study+ now previews Study Notes+ when you hover over the card.
+- Sealed Study and Sealed Study+ have separate Power displays. Each copy of Practice Makes Perfect shows its own countdown.
+
+Combat and tutorial:
+- Fixed an issue where Strike Dummy did not increase the damage of Forbidden Page Strike.
+- Added a practice fight with the starting deck to teach Orb positions, activation and Waves.
+- The end-of-turn Block forecast uses your current status effects. Automatically played cards can still change the result.
+- Fixed an issue that counted the Block granted by Anchor twice at the start of combat.
+- Regular attacks by other characters no longer create Librarian Orbs. Charged Strike can still follow up on the last target if you acquire it later.
+
+Art and story:
+- Redrew all 91 cards and the generated Study Notes card. Updated the floating book's movements and spell effects.
+- Refined relic and potion icons. Charged Strike and Sprouting Bulwark now have distinct Power icons.
+- Updated the character introduction, timeline and Ancient dialogue. Added seven timeline illustrations. Switch between classic and redrawn art in Settings.
+
+Text and compatibility:
+- Renamed the relic Undying Ember in Simplified Chinese. The card Undying Spark kept its name. Both English names are unchanged.
+- Updated card text and tooltips in Simplified Chinese, English, Japanese, Korean, Spanish and French. Shortened several French and Spanish tutorial prompts.
+- Requires RitsuLib 0.6.23 or later. Choose the native build that matches your game branch, public 0.111.1 or public-beta 0.115.0.
+- On public, mod preferences last for the current session. Custom translations and log export are available only on public-beta.

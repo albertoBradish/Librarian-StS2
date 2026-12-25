@@ -26,7 +26,6 @@ public sealed class SharedShelter() : LibrarianCard(1, CardType.Skill, CardRarit
         // Explicit copy: bypass Before/Modify/AfterBlock hooks on the recipient (e.g. Vambrace).
         target.GainBlockInternal(decimal.Floor(amount));
         CombatManager.Instance.History.BlockGained(target.CombatState!, target, (int)amount, ValueProp.Unpowered, play);
-        Librarian.Mechanics.LibrarianCardVfx050.Block(target, this);
         SfxCmd.Play("event:/sfx/block_gain");
         VfxCmd.PlayOnCreatureCenter(target, "vfx/vfx_block");
     }

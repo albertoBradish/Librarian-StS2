@@ -1,4 +1,6 @@
 using Godot;
+using Librarian.LibrarianCode.Cards.NativeBatch;
+using Librarian.LibrarianCode.Cards.OrbAdvancedBasics;
 using Librarian.LibrarianCode.Cards;
 using Librarian.LibrarianCode.Cards.OrbBasics;
 using Librarian.LibrarianCode.Cards.OrbUtility;
@@ -23,20 +25,23 @@ internal static class LibrarianSpineMotionProfiles
     private static readonly LibrarianSpineMotionProfile Attack = new("attack", LibrarianSpineSocket.ScreenRight);
     private static readonly LibrarianSpineMotionProfile Cast = new("cast", LibrarianSpineSocket.ScreenLeft);
     private static readonly LibrarianSpineMotionProfile Guard = new("cast_guard", LibrarianSpineSocket.ScreenLeft);
-    private static readonly LibrarianSpineMotionProfile Draw = new("cast_draw", LibrarianSpineSocket.ScreenLeft);
     private static readonly LibrarianSpineMotionProfile Transfer = new("cast_transfer", LibrarianSpineSocket.ScreenLeft);
     private static readonly LibrarianSpineMotionProfile Power = new("power", LibrarianSpineSocket.Book);
 
+    private static readonly LibrarianSpineMotionProfile Quill = new("attack_flame", LibrarianSpineSocket.ScreenRight);
+    private static readonly LibrarianSpineMotionProfile Needle = new("attack_stitch", LibrarianSpineSocket.ScreenRight);
+    private static readonly LibrarianSpineMotionProfile Surf = new("attack_tide", LibrarianSpineSocket.ScreenRight);
+    private static readonly LibrarianSpineMotionProfile Score = new("cast_score", LibrarianSpineSocket.ScreenLeft);
+
     internal static LibrarianSpineMotionProfile? Resolve(CardModel card) => card switch
     {
-        // Immediate block is the primary operation. Conditional block (ResidualWarmth) stays generic.
-        LibrarianDefend or QuietEmbers or SproutingSeed or VineShield or Cooldown or SproutingBulwark
-            or ArchiveBulwark or SharedShelter => Guard,
-        // Draw/reading is primary; secondary orb gains/losses do not restart the body.
-        Nourish or ChannelFlow or DryBranchSearch or Calibrate or OutOfContext or ZeroSearch
-            or CirculationNotes => Draw,
-        // Chosen value consolidation and explicit draw-pile movement, never a guessed random destination.
-        ThreefoldUnity or LonelyScroll or DrawBranch or Transcribe or ReadBackward => Transfer,
+        FlameStrike => Quill,
+        NeedleFlurry => Needle,
+        TidalErosion => Surf,
+        LifeSymphony => Score,
+        ILibrarianCard when LibrarianCardMotionCatalog.ByCard.TryGetValue(card.GetType().Name, out var route) => route.Motion,
+        LibrarianDefend => Guard,
+        LonelyScroll => Transfer, // Loadable character card in older saves.
         _ => card.Type switch
         {
             CardType.Attack => Attack,

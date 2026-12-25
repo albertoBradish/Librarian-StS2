@@ -14,11 +14,7 @@ namespace Librarian.LibrarianCode.Cards.OrbAdvancedBasics;
 public sealed class WaveCurtain() : OrbAdvancedCard(1, CardType.Skill, CardRarity.Uncommon, TargetType.Self)
 {
     public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
-    protected override async Task OnPlay(PlayerChoiceContext context, CardPlay play)
-    {
-        Session.Waves.Add(Session.Orbs.Value(OrbKind.Tide));
-        LibrarianRuntime.VerifyBlock(Session);
-        await Task.CompletedTask;
-    }
+    protected override Task OnPlay(PlayerChoiceContext context, CardPlay play)
+        => LibrarianRuntime.GainWaves(Session, context, Session.Orbs.Value(OrbKind.Tide), this);
     protected override void OnUpgrade() => EnergyCost.UpgradeBy(-1);
 }

@@ -22,8 +22,7 @@ public sealed class WaterSpiritPower : ImplementedLibrarianPower, IOrbEventListe
         if (!OwnEvent(session, change) || change.Kind != OrbEventKind.Gained || change.Orb != OrbKind.Tide || change.ActualAmount <= 0) return;
         foreach (var teammate in CombatState.GetTeammatesOf(Owner).Where(c => c.IsAlive && c.IsPlayer && c != Owner).ToArray())
         {
-            var gained = await CreatureCmd.GainBlock(teammate, change.ActualAmount, ValueProp.Unpowered, null);
-            if (gained > 0) LibrarianCardVfx050.AllyBlock(teammate, session.Player, SpellElement050.Water, nameof(WaterSpiritPower));
+            await LibrarianGuardVfx.GrantPassive(session.Player, teammate, change.ActualAmount, "WaterSpirit");
         }
     }
 }

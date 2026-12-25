@@ -1,4 +1,6 @@
 using Godot;
+using STS2RitsuLib.Ui.Shell;
+using STS2RitsuLib.Ui.Shell.Theme;
 
 namespace Librarian.Mechanics;
 
@@ -33,7 +35,9 @@ public partial class LibrarianSettingsPreview : VBoxContainer
         AddChild(_actions);
         _expand = MakeButton("ExpandPreview", Text("preview_open"));
         _expand.ToggleMode = true;
-        _expand.TooltipText = Text(_key);
+        var theme = RitsuShellThemeRuntime.GetOrCreateModuleScope("Librarian");
+        var tooltip = RitsuTooltipService.Attach(_expand, () => new RitsuTooltipContent(Text(_key)), theme);
+        _expand.TreeExiting += tooltip.Dispose;
         _actions.AddChild(_expand);
         _details = new VBoxContainer { Name = "PreviewDetails", Visible = false, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _details.AddThemeConstantOverride("separation", 8);

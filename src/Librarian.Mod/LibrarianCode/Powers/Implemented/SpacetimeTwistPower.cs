@@ -23,11 +23,18 @@ public sealed class SpacetimeTwistPower : ImplementedLibrarianPower
         var locked = session.Orbs.ResolveSelector(OrbSelector.Random(OrbScope.All), new LibrarianRuntime.GameOrbRandom(player))!.Value;
         var others = session.Orbs.Positions.Where(k => k != locked).ToArray();
         Flash();
-        await LibrarianRuntime.Dispatch(session, choiceContext, session.Orbs.Lock(locked, 1, Origin));
+        bool changed = false;
+        await Resolve(session.Orbs.Lock(locked, 1, Origin));
         foreach (var kind in others)
         {
-            await LibrarianRuntime.Dispatch(session, choiceContext, session.Orbs.Strengthen(kind, Amount, OrbScope.All, Origin));
-            await LibrarianRuntime.Dispatch(session, choiceContext, session.Orbs.Activate(kind, OrbScope.All, Origin));
+            await Resolve(session.Orbs.Strengthen(kind, Amount, OrbScope.All, Origin));
+            await Resolve(session.Orbs.Activate(kind, OrbScope.All, Origin));
+        }
+        if (changed) LibrarianCardVisualRemaster.React(player, "SpacetimeTwist");
+        async Task Resolve(OrbOperationResult result)
+        {
+            changed |= result.Events.Count > 0;
+            await LibrarianRuntime.Dispatch(session, choiceContext, result);
         }
     }
 }

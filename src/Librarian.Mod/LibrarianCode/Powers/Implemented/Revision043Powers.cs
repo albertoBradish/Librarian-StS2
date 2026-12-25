@@ -1,9 +1,12 @@
+using MegaCrit.Sts2.Core.Combat;
 using Librarian.Core;
 using Librarian.LibrarianCode.Character;
 using Librarian.Mechanics;
 using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
@@ -14,9 +17,12 @@ namespace Librarian.LibrarianCode.Powers.Implemented;
 
 public sealed class SeedburialPendingPower : ImplementedLibrarianPower
 {
+    public override Task BeforeHandDraw(Player player, PlayerChoiceContext context, ICombatState combatState)
+        => ResolveAtHandDraw(player, context);
+
     public void Schedule(LibrarianSession session, int value)
     {
-        session.QueueNextTurn(async context =>
+        session.QueueNextTurn(this, async context =>
         {
             if (!Owner.Powers.Contains(this) || Owner.IsDead) return;
             Flash();
@@ -35,14 +41,16 @@ public sealed class DeepSeaPendingPower : ImplementedLibrarianPower
             if (!Owner.Powers.Contains(this) || Owner.IsDead) return;
             Flash();
             await PowerCmd.ModifyAmount(context, this, -value, null, null);
-            session.Waves.AddScheduledEndTurnGain(session.Orbs.OwnerTurn, value);
-            LibrarianRuntime.VerifyBlock(session);
+            await LibrarianRuntime.GainWaves(session, context, value, scheduled: true);
         }, preview => { if (Owner.Powers.Contains(this) && !Owner.IsDead) preview.Waves.AddScheduledEndTurnGain(preview.Orbs.OwnerTurn, value); });
     }
 }
 
 public sealed class LifeSymphonyPendingPower : ImplementedLibrarianPower, IOrbEndTurnListener
 {
+    public override Task BeforeSideTurnEnd(PlayerChoiceContext context, CombatSide side, IEnumerable<Creature> participants)
+        => ResolveAtTurnEnd(context, side, participants, BeforeOrbSettlements);
+
     public async Task BeforeOrbSettlements(LibrarianSession session, PlayerChoiceContext context)
     {
         if (!BelongsTo(session) || Owner.IsDead) return;
@@ -54,31 +62,43 @@ public sealed class LifeSymphonyPendingPower : ImplementedLibrarianPower, IOrbEn
 
 public sealed class PracticeMakesPerfectPower : ImplementedLibrarianPower, IOrbEventListener
 {
-    private sealed class Cycle(int interval) { internal int Interval = interval; internal int Remaining = interval; }
-    private sealed class Data { internal readonly List<Cycle> Cycles = []; }
-    protected override object InitInternalData() => new Data();
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Remaining", 4m), new StringVar("Progress", "")];
+    // Orbit shows one countdown per copy. The description always uses the full interval.
+    public override PowerInstanceType InstanceType => PowerInstanceType.Instanced;
+    protected override IEnumerable<DynamicVar> CanonicalVars =>
+        [new DynamicVar("Remaining", 4m), new DynamicVar("Interval", 4m)];
     public override int DisplayAmount => DynamicVars["Remaining"].IntValue;
-    public void AddCycle(int interval)
+
+    public override Task BeforeApplied(Creature target, decimal amount, Creature? applier, CardModel? cardSource)
     {
-        GetInternalData<Data>().Cycles.Add(new(interval));
-        UpdateProgress();
+        if (cardSource is Librarian.LibrarianCode.Cards.PracticeMakesPerfect practice)
+            DynamicVars["Remaining"].BaseValue = DynamicVars["Interval"].BaseValue = practice.DynamicVars["Interval"].IntValue;
+        return base.BeforeApplied(target, amount, applier, cardSource);
     }
-    private void UpdateProgress()
+
+    private bool Advance()
     {
-        var cycles = GetInternalData<Data>().Cycles;
-        DynamicVars["Remaining"].BaseValue = cycles.Count == 0 ? 0 : cycles.Min(c => c.Remaining);
-        ((StringVar)DynamicVars["Progress"]).StringValue = string.Join(LibrarianLanguage.Format("LIST_SEPARATOR"), cycles.Select(c => LibrarianLanguage.Format("PRACTICE_PROGRESS", ("Remaining", c.Remaining), ("Interval", c.Interval))));
+        int next = DisplayAmount - 1;
+        DynamicVars["Remaining"].BaseValue = next == 0 ? DynamicVars["Interval"].IntValue : next;
         InvokeDisplayAmountChanged();
+        if (next == 0) Flash();
+        return next == 0;
     }
+
     public async Task OnOrbEvent(LibrarianSession session, PlayerChoiceContext context, OrbEvent change)
     {
         if (!OwnEvent(session, change) || !LibrarianChannelEvents.IsSuccessfulChannel(session, change)) return;
+        // Keep one energy gain when multiple independent counters finish on the same channel.
+        if (Owner.Powers.OfType<PracticeMakesPerfectPower>().FirstOrDefault() != this) return;
         int energy = 0;
-        foreach (var cycle in GetInternalData<Data>().Cycles)
-            if (--cycle.Remaining == 0) { cycle.Remaining = cycle.Interval; energy++; }
-        UpdateProgress();
-        if (energy > 0) { Flash(); await PlayerCmd.GainEnergy(energy, session.Player); }
+        foreach (var copy in Owner.Powers.OfType<PracticeMakesPerfectPower>().ToArray())
+            if (copy.Advance()) energy++;
+        if (energy > 0)
+        {
+            int? before = session.Player.PlayerCombatState?.Energy;
+            await PlayerCmd.GainEnergy(energy, session.Player);
+            if (before is { } previous && session.Player.PlayerCombatState?.Energy > previous)
+                LibrarianCardVisualRemaster.SuccessfulEnergy(session.Player, "PracticeMakesPerfect");
+        }
     }
 }
 
@@ -96,9 +116,17 @@ public sealed class ToBeContinuedPower : ImplementedLibrarianPower
         if (Owner.IsDead) return;
         var prefs = new CardSelectorPrefs(new LocString("card_selection", "LIBRARIAN_TO_BE_CONTINUED"), count);
         var selected = await CardSelectCmd.FromHand(context, player, prefs, null, this);
+        bool reacted = false;
         foreach (var card in selected)
-            if (card.Pile?.Type == PileType.Hand)
-                await LibrarianBottomPlay041.MoveToBottomAsync(context, card);
+        {
+            if (card.Pile?.Type != PileType.Hand) continue;
+            bool moved = await LibrarianBottomPlay041.MoveToBottomAsync(context, card, "ToBeContinued");
+            if (moved && !reacted)
+            {
+                reacted = true;
+                LibrarianCardVisualRemaster.React(player, "ToBeContinued");
+            }
+        }
     }
 }
 

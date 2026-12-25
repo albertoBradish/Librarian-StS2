@@ -1,7 +1,7 @@
 {
   "LIBRARIAN-LIBRARIAN_CHARACTER.title": "司書",
   "LIBRARIAN-LIBRARIAN_CHARACTER.titleObject": "司書",
-  "LIBRARIAN-LIBRARIAN_CHARACTER.description": "荒疫の間、アーキテクトと共に眠る呪いを受けた太古の魂。散らばった巻物を操り、スパイアの真実を追う。",
+  "LIBRARIAN-LIBRARIAN_CHARACTER.description": "すべての記憶を失って目覚めた、呪われし太古の民。アーキテクトを憎み、拾い集めた魔法の巻物で戦う。",
   "LIBRARIAN-LIBRARIAN_CHARACTER.pronounObject": "その者",
   "LIBRARIAN-LIBRARIAN_CHARACTER.pronounSubject": "その者",
   "LIBRARIAN-LIBRARIAN_CHARACTER.pronounPossessive": "その者の",
@@ -10,8 +10,8 @@
   "LIBRARIAN-LIBRARIAN_CHARACTER.banter.alive.endTurnPing": "ページをめくろう。",
   "LIBRARIAN-LIBRARIAN_CHARACTER.banter.dead.endTurnPing": "...",
   "LIBRARIAN-LIBRARIAN_CHARACTER.eventDeathPrevention": "まだ読み残した章がある。",
-  "LIBRARIAN-LIBRARIAN_CHARACTER.goldMonologue": "数冊の本に十分だ。",
+  "LIBRARIAN-LIBRARIAN_CHARACTER.goldMonologue": "これでもう何冊か買える。",
   "LIBRARIAN-LIBRARIAN_CHARACTER.cardsModifierTitle": "司書カード",
   "LIBRARIAN-LIBRARIAN_CHARACTER.cardsModifierDescription": "司書カードが報酬やショップに表示されるようになりました。",
-  "LIBRARIAN-LIBRARIAN_CHARACTER.bestiaryQuote": "アーカイブへの新たな遭遇だ。"
+  "LIBRARIAN-LIBRARIAN_CHARACTER.bestiaryQuote": "このページを蔵書に加えよう。"
 }

@@ -62,7 +62,7 @@ public partial class LibrarianWaveBar : Control
         _hoverText = text;
         NHoverTipSet.Remove(this);
         NHoverTipSet.CreateAndShow(this,
-            [new HoverTip(new MegaCrit.Sts2.Core.Localization.LocString("librarian_runtime", "LIBRARIAN_BLOCK_PREVIEW_TITLE"),
+            [new HoverTip(new MegaCrit.Sts2.Core.Localization.LocString("librarian_runtime", _preview.TitleKey),
                 text, null)], HoverTip.GetHoverTipAlignment(this))?.SetFollowOwner();
     }
 
@@ -90,7 +90,8 @@ public partial class LibrarianWaveBar : Control
         // The projection enumerates native hooks and copies combat state. Sample live
         // inputs at a bounded rate so changes from other mods do not need invalidation hooks.
         _refreshIn -= delta;
-        bool refreshed = _preview is null || _refreshIn <= 0;
+        bool refreshed = _preview is null || _refreshIn <= 0 || _preview.CurrentBlock != _player.Creature.Block
+            || _preview.CurrentWaves != current.Waves.Amount;
         if (refreshed)
         {
             _preview = LibrarianEndTurnPreview.Read(current);
@@ -98,7 +99,7 @@ public partial class LibrarianWaveBar : Control
         }
         var preview = _preview!;
         int amount = preview.Maximum ?? 0;
-        if (preview.Maximum == 0 && preview.Minimum == 0 && preview.ExpiringBlock <= 0)
+        if (!preview.ShowIndicator)
         {
             HideForecast();
             return;
@@ -143,6 +144,10 @@ public partial class LibrarianWaveBar : Control
     private void HideForecast()
     {
         Visible = false;
+        if (_fill is not null) _fill.Visible = false;
+        if (_label is not null && _label.Text.Length != 0) _label.Text = "";
+        _layout = null;
+        _hovered = false;
         if (_hoverText is null) return;
         _hoverText = null;
         NHoverTipSet.Remove(this);

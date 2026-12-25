@@ -1,7 +1,6 @@
 using System.IO;
 using System.Text.Json;
 using Godot;
-using HarmonyLib;
 using Librarian.LibrarianCode;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Helpers;
@@ -11,7 +10,6 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.Multiplayer;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
-using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
 using MegaCrit.Sts2.Core.Platform;
 using STS2RitsuLib.Ui.Toast;
 
@@ -21,7 +19,7 @@ namespace Librarian.Mechanics;
 internal static class LibrarianNoticeHistory051
 {
     internal sealed class History { public List<string> AcknowledgedVersions { get; set; } = []; }
-    internal static string FilePath => ProjectSettings.GlobalizePath("user://Librarian/update-notice.json");
+    internal static string FilePath => LibrarianStorage.Name("update-notice.json");
     private static readonly HashSet<string> SessionAcknowledged = new(StringComparer.Ordinal);
     private static readonly HashSet<string> SessionForgotten = new(StringComparer.Ordinal);
 
@@ -33,8 +31,8 @@ internal static class LibrarianNoticeHistory051
     {
         try
         {
-            if (!File.Exists(FilePath)) return new();
-            var history = JsonSerializer.Deserialize<History>(File.ReadAllText(FilePath));
+            if (LibrarianStorage.Read(FilePath) is not { } json) return new();
+            var history = JsonSerializer.Deserialize<History>(json);
             if (history?.AcknowledgedVersions is null) throw new JsonException("Missing version history");
             history.AcknowledgedVersions = history.AcknowledgedVersions
                 .Where(v => !string.IsNullOrWhiteSpace(v) && v.Length <= 80).Distinct(StringComparer.Ordinal).TakeLast(32).ToList();
@@ -51,28 +49,12 @@ internal static class LibrarianNoticeHistory051
     {
         SessionForgotten.Remove(version);
         SessionAcknowledged.Add(version); // A full/unwritable disk must not trap the player in the dialog.
-        string temporary = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             var history = Read();
             if (!history.AcknowledgedVersions.Contains(version, StringComparer.Ordinal)) history.AcknowledgedVersions.Add(version);
             history.AcknowledgedVersions = history.AcknowledgedVersions.TakeLast(32).ToList();
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            // Preserve a malformed input before replacing it with an explicit user acknowledgement.
-            if (File.Exists(FilePath))
-            {
-                try
-                {
-                    if (JsonSerializer.Deserialize<History>(File.ReadAllText(FilePath))?.AcknowledgedVersions is null)
-                        throw new JsonException("Missing version history");
-                }
-                catch (JsonException)
-                {
-                    File.Copy(FilePath, FilePath + ".invalid-" + DateTime.UtcNow.ToString("yyyyMMddTHHmmssfff") + "-" + Guid.NewGuid().ToString("N"));
-                }
-            }
-            File.WriteAllText(temporary, JsonSerializer.Serialize(history, new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(temporary, FilePath, true);
+            LibrarianStorage.SaveJson(FilePath, history, text => JsonSerializer.Deserialize<History>(text)?.AcknowledgedVersions is not null);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
@@ -80,50 +62,23 @@ internal static class LibrarianNoticeHistory051
             MainFile.Logger.Warn("Update acknowledgement is session-only; storage unavailable: " + e.GetType().Name);
             return false;
         }
-        finally
-        {
-            try { if (File.Exists(temporary)) File.Delete(temporary); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
     }
 
     internal static bool Forget(string version)
     {
         SessionAcknowledged.Remove(version);
         SessionForgotten.Add(version);
-        string temporary = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             var history = Read();
             history.AcknowledgedVersions.RemoveAll(v => v == version);
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            if (File.Exists(FilePath))
-            {
-                try
-                {
-                    if (JsonSerializer.Deserialize<History>(File.ReadAllText(FilePath))?.AcknowledgedVersions is null)
-                        throw new JsonException("Missing version history");
-                }
-                catch (JsonException)
-                {
-                    File.Copy(FilePath, FilePath + ".invalid-" + DateTime.UtcNow.ToString("yyyyMMddTHHmmssfff") + "-" + Guid.NewGuid().ToString("N"));
-                }
-            }
-            File.WriteAllText(temporary, JsonSerializer.Serialize(history, new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(temporary, FilePath, true);
+            LibrarianStorage.SaveJson(FilePath, history, text => JsonSerializer.Deserialize<History>(text)?.AcknowledgedVersions is not null);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
             MainFile.Logger.Warn("Update notice reset is session-only; storage unavailable: " + e.GetType().Name);
             return false;
-        }
-        finally
-        {
-            try { if (File.Exists(temporary)) File.Delete(temporary); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
         }
     }
 
@@ -142,18 +97,22 @@ public partial class LibrarianUpdateNotice051 : Node
     internal const double ToastDurationSeconds = 8;
     private RitsuToastHandle? _toast;
     private bool _openRequested;
+#if !LIBRARIAN_STORAGE
     internal static string? CurrentVersion => ModManager.GetLoadedMods()
         .FirstOrDefault(m => m.manifest?.id == MainFile.ModId)?.manifest?.version;
 
+#else
+    internal static string? CurrentVersion => ModHelper.GetLoadedMods()
+        .FirstOrDefault(m => m.Id == MainFile.ModId)?.Version;
+
+#endif
     public override void _Process(double delta)
     {
         _wait -= delta;
         if (_wait > 0) return;
         _wait = 0.25;
         if (_toast is not null && !_openRequested && !_toast.IsAlive()) { QueueFree(); return; }
-        if (GetParent() is not NMainMenu menu || !menu.IsVisibleInTree() || menu.SubmenuStack.SubmenusOpen
-            || ActiveScreenContext.Instance is null || !ActiveScreenContext.Instance.IsCurrent(menu)) return;
-        if (NModalContainer.Instance is null || NModalContainer.Instance.OpenModal is not null) return;
+        if (GetParent() is not NMainMenu menu || !LibrarianUiLifecycle.CanPresent(menu)) return;
         if (LibrarianArchitectReview102.HasPendingMenuNotice) return;
         string? version = CurrentVersion;
         if (string.IsNullOrWhiteSpace(version)) { QueueFree(); return; }
@@ -207,10 +166,14 @@ public partial class LibrarianUpdateNotice051 : Node
             var link = panel.NoButton;
             link.Visible = true;
             link.IsYes = false;
+#if !LIBRARIAN_WORKSHOP || LIBRARIAN_STORAGE
             link.SetText(new LocString("main_menu_ui", "LIBRARIAN_UPDATE.workshop").GetFormattedText());
+#else
+            link.SetText(new LocString("main_menu_ui", "LIBRARIAN_SETTINGS.copy_notes").GetFormattedText());
+#endif
             link.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
             {
-                try { (openLink ?? PlatformUtil.OpenUrl)(WorkshopUrl); }
+                try { (openLink ?? LibrarianStorage.OpenLink)(WorkshopUrl); }
                 catch (Exception e) { MainFile.Logger.Warn("Workshop link could not be opened: " + e.GetType().Name); }
             }));
             var suppress = LibrarianNoticePopup102.AddMiddleButton(panel, "NeverShowButton", "LIBRARIAN_UPDATE.never_show", () =>
@@ -297,15 +260,5 @@ public partial class LibrarianUpdateNotice051 : Node
             menu.RemoveChild(existing);
         }
         menu.AddChild(new LibrarianUpdateNotice051 { Name = "LibrarianUpdateNoticeScheduler", _openRequested = openDetails });
-    }
-}
-
-[HarmonyPatch(typeof(NMainMenu), nameof(NMainMenu._Ready))]
-internal static class LibrarianUpdateNoticeMenu051
-{
-    [HarmonyPostfix]
-    private static void Postfix(NMainMenu __instance)
-    {
-        LibrarianUpdateNotice051.Schedule(__instance);
     }
 }

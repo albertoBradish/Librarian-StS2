@@ -1,37 +1,44 @@
 # 图书管理员 · Librarian
 
-**V1.4.11 支持游戏 Beta 0.114.0，需要 RitsuLib 0.6.16 或更新版本。其余五个游戏版本需要 RitsuLib 0.6.13 或更新版本。**
+[**下载 V2.0.0 / Download**](https://github.com/albertoBradish/Librarian-StS2/releases/tag/v2.0.0) · [Steam 创意工坊 / Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3801958367) · [更新说明 / Patch notes](RELEASE_NOTES.txt) · [反馈 / Issues](https://github.com/albertoBradish/Librarian-StS2/issues/new/choose)
 
-**V1.4.11 supports game Beta 0.114.0 with RitsuLib 0.6.16 or later. The other five game versions require RitsuLib 0.6.13 or later.**
+<p align="center"><img src="assets/librarian-avatar.png" alt="图书管理员 / Librarian" width="200"></p>
 
-<p align="center">
-  <img src="assets/librarian-avatar.png" alt="图书管理员 Q版头像" width="240" height="240">
-</p>
+《杀戮尖塔 2》原创角色。操控一本浮空的魔法书，轮换烈焰、波涛和翠叶法球，决定何时注魔、锁定或结算。角色拥有 91 张卡牌、9 件遗物和 3 种药水。
 
-<p align="center">浮空藏书馆 · 三元素法球 · Slay the Spire 2 原创角色</p>
+V2.0.0 新增起始牌组练习战斗，重绘全部 91 张卡牌、衍生牌《修行笔记》和七张时间线插图。可在设置中切换经典版与重绘版。
 
-V1.4.11 适配了新版游戏里的教学弹窗、解锁等弹窗的快捷键，以及烈焰击杀特效的扣血回调。
+Play as a floating spellbook in **Slay the Spire 2**. Rotate Fire, Tide and Growth Orbs and choose when to activate, lock or settle them. The Librarian has 91 cards, 9 relics and 3 potions. V2.0.0 adds a practice fight with the starting deck and new illustrations for every card, Study Notes and the seven timeline chapters. Choose classic or redrawn art in Settings.
 
-V1.4.11 updates tutorial popups, dialog shortcuts, and the Fire Orb kill effect for the new game API.
+## Install / 安装
 
-An original playable character mod for **Slay the Spire 2**: a floating magical
-archive with three elemental orbs, 91 active cards, 9 relics and 3 potions.
-Includes Simplified Chinese, English, Japanese, Korean, Spanish and French, language settings, and
-custom translation packs.
+**前置 / Required** · [RitsuLib 0.6.23+](https://steamcommunity.com/sharedfiles/filedetails/?id=3747602295)
 
-图书管理员通过烈焰、波涛、翠叶三种法球的注魔、结算与锁定组织战斗。
-本仓库用于源码维护、独立版本下载和玩家反馈。
+工坊订阅会按游戏分支下载。手动安装时，从下表选一行下载 DLL 和 JSON，再下载[通用资源 Librarian.pck](https://github.com/albertoBradish/Librarian-StS2/releases/download/v2.0.0/Librarian.pck)。
 
-- [V1.4.11 / 当前版本下载与公告](https://github.com/albertoBradish/Librarian-StS2/releases/tag/v1.4.11)
-- [Releases / 独立下载](https://github.com/albertoBradish/Librarian-StS2/releases)
-- [Published historical beta package / 已发布历史 beta 包 1.2.0-beta12](https://github.com/albertoBradish/Librarian-StS2/releases/tag/v1.2.0-beta12)。此历史版下载同一发行的三份运行文件与许可；V1.4.0 采用六文件结构。This historical release has three runtime files; V1.4.0 uses six.
-- [Source and release history / 源码与发布历史](RELEASE-BATCHES.md)。历史发行状态保留；当前统一包身份另见[构建元数据](release-metadata.json)。Historical publication records remain separate from this unified source snapshot.
-- [Historical release index / 历史版本与校验来源](release-history.json)
-- [Migration verification / 22 个版本、352 个附件下载核验](release-history/verification.json)
-- [Issues / 问题与建议](https://github.com/albertoBradish/Librarian-StS2/issues)
-- [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3801958367)
-- [Build / 构建](BUILDING.md) · [Release / 发版](RELEASING.md) · [Contributing](CONTRIBUTING.md)
-- [Translation packs / 翻译包](TRANSLATIONS.md)
+Workshop selects your branch automatically. For a manual install, choose **one row** and download both files plus the shared [Librarian.pck](https://github.com/albertoBradish/Librarian-StS2/releases/download/v2.0.0/Librarian.pck).
+
+| 游戏分支 / Game branch | 游戏版本 / Game | DLL | JSON |
+| --- | --- | --- | --- |
+| 正式版 public | 0.111.1 | [0.111.1-Librarian.dll](https://github.com/albertoBradish/Librarian-StS2/releases/download/v2.0.0/0.111.1-Librarian.dll) | [0.111.1-Librarian.json](https://github.com/albertoBradish/Librarian-StS2/releases/download/v2.0.0/0.111.1-Librarian.json) |
+| 公开测试版 public-beta | 0.115.0 | [0.115.0-Librarian.dll](https://github.com/albertoBradish/Librarian-StS2/releases/download/v2.0.0/0.115.0-Librarian.dll) | [0.115.0-Librarian.json](https://github.com/albertoBradish/Librarian-StS2/releases/download/v2.0.0/0.115.0-Librarian.json) |
+
+退出游戏，备份存档，将旧手动版移出 `mods`。去掉 DLL 和 JSON 文件名的版本前缀，把下列三个文件放进新的 `mods/Librarian/`。切换分支时同时更换 DLL 和 JSON。请勿同时启用手动版与工坊版。
+
+Quit the game, back up your saves and move any old manual copy out of `mods`. Verify [SHA256SUMS.txt](https://github.com/albertoBradish/Librarian-StS2/releases/download/v2.0.0/SHA256SUMS.txt) before renaming. Remove the version prefix and hyphen from both files. Switch both together when changing branches. Use only one installation.
+
+```text
+mods/Librarian/
+├── Librarian.dll
+├── Librarian.json
+└── Librarian.pck
+```
+
+支持简中、英、日、韩、西、法六种语言。正式版的模组偏好在本次运行有效。公开测试版支持保存偏好、外置翻译和日志导出。真实多客户端联机尚未完成验证。
+
+Simplified Chinese, English, Japanese, Korean, Spanish and French are included. On public, preferences last for the current session. Public-beta supports persistent preferences, custom translations and log export. Multi-client play remains unverified.
+
+[构建 / Build](BUILDING.md) · [翻译包 / Translations](TRANSLATIONS.md) · [版本记录 / History](RELEASE-BATCHES.md) · [文件校验 / Checksums](release-metadata.json) · [发版 / Releasing](RELEASING.md) · [参与反馈 / Contributing](CONTRIBUTING.md)
 
 ## A story in seven chapters / 七章原创时间线
 
@@ -39,7 +46,7 @@ custom translation packs.
 
 Seven original chapters in Simplified Chinese and English unfold through the existing unlock progression. Seven illustrations, native colored emphasis and restrained text animation accompany a floating book's journey through scattered records and practical experiments. This is original mod fiction, with no additional chapter-unlock requirements.
 
-<p align="center"><img src="src/Librarian.Mod/Librarian/images/timeline/v1.0.2-beta2/epoch-01.png" alt="入馆：旧藏书馆中的浮空书体 / Entry: the floating book in an old archive" width="760"></p>
+<p align="center"><img src="src/Librarian.Mod/Librarian/images/timeline/redrawn/epoch-01.webp" alt="入馆：旧藏书馆中的浮空书体 / Entry: the floating book in an old archive" width="760"></p>
 
 ### Three elements, scattered scrolls / 三元素与散落书卷
 
@@ -47,7 +54,7 @@ Seven original chapters in Simplified Chinese and English unfold through the exi
 
 Activate, Settle and Lock Fire, Tide and Growth Orbs. Choose red negative lock turns, the old turn counter, or the original value with turns below. These display choices leave orb rules unchanged.
 
-<p align="center"><img src="src/Librarian.Mod/Librarian/images/timeline/v1.0.2-beta2/epoch-03.png" alt="随身藏品：散落书卷中的元素魔法 / Carried Collection: elemental magic from scattered scrolls" width="760"></p>
+<p align="center"><img src="src/Librarian.Mod/Librarian/images/timeline/redrawn/epoch-03.webp" alt="随身藏品：散落书卷中的元素魔法 / Carried Collection: elemental magic from scattered scrolls" width="760"></p>
 
 ### Notes, experiments and choices / 笔记、实验与选择
 
@@ -55,44 +62,7 @@ Activate, Settle and Lock Fire, Tide and Growth Orbs. Choose red negative lock t
 
 Potion notes tell their story through hands and objects. Open Librarian's display, audio and language settings from RitsuLib at the top right of the main menu. Restoring defaults preserves unlock and play progress. “OK” closes the current introduction; “Don't show again” disables automatic introductions for that version.
 
-<p align="center"><img src="src/Librarian.Mod/Librarian/images/timeline/v1.0.2-beta2/epoch-04.png" alt="药剂笔记：分离双手试验药水 / Potion Notes: detached hands testing potions" width="760"></p>
-
-## Compatibility / 兼容范围
-
-[Release metadata](release-metadata.json) lists the six supported game commits and ten runtime file hashes for V1.4.11. The loader selects the content DLL for the installed game.
-
-| Component | Verified baseline |
-| --- | --- |
-| Slay the Spire 2 | 0.107.1 (59260271), 0.111.0 (41cef1ea), 0.111.1 (cc1f9462), 0.113.0 (16ac0fe3), 0.113.1 (d09d48e5), 0.114.0 (a7b9a9c0) |
-| BaseLib | Only relevant to historical releases |
-| [RitsuLib](https://github.com/BAKAOLC/STS2-RitsuLib) | Minimum 0.6.16 on game 0.114.0 and 0.6.13 on the other listed game versions. |
-
-Manifest minimum versions are not a promise of compatibility with newer game
-or dependency versions. Single-player is the primary supported path. Multiplayer
-integration exists, but real multi-client/reconnect testing and long-term balance
-validation remain incomplete. Visual/audio feedback is welcome.
-
-## Install / 安装
-
-1. Use one of the six game versions listed above.
-2. Install and enable the complete RitsuLib bundle for your game version.
-3. From the same GitHub Release, download the ten runtime files and follow `INSTALL-MAP.json`. Keep the four root files together under `mods/Librarian/`. Rename each `compat-<version>-Librarian.dll` to `Librarian.dll` under the corresponding `compat/<version>/` directory. Keep the notices and verify `SHA256SUMS.txt`.
-4. For Workshop migration, subscribe to [3801958367](https://steamcommunity.com/sharedfiles/filedetails/?id=3801958367), quit the game, unsubscribe from old 3811677053, wait for the download, and restart with Librarian enabled. Keep saves. The old item remains public with a final migration notice after the new release succeeds; duplicate ModIds cannot guarantee that the new copy wins.
-5. Avoid loading both Workshop and manual copies of Librarian. Exit the game
-   before changing mod files, back up saves, and use a spare profile/new run when
-   testing a beta. Follow the game's mod activation/restart prompts.
-
-The automatically generated GitHub **Source code** archives are source snapshots,
-not installable mod packages. Download the complete runtime attachment set for
-the selected release. No full ZIP is produced by default.
-Historical binary archive tags contain provenance/notices only when a matching
-complete historical source tree is unavailable; they do not substitute current
-source for old versions. See the per-version release notes and provenance.
-Players do not need the .NET SDK or Godot editor. Workshop and GitHub are separate
-distribution channels; each release states its own version and compatibility.
-
-请勿混用不同版本的 DLL/JSON/PCK，也不要同时加载工坊与手动安装的重复副本。
-卸载前退出游戏；含本角色内容的存档需要对应模组才能继续。
+<p align="center"><img src="src/Librarian.Mod/Librarian/images/timeline/redrawn/epoch-04.webp" alt="药剂笔记：分离双手试验药水 / Potion Notes: detached hands testing potions" width="760"></p>
 
 ## Feedback / 反馈
 

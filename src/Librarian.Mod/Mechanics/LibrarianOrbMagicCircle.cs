@@ -13,6 +13,8 @@ public partial class LibrarianOrbMagicCircle : Node2D
     internal static readonly Vector2 NeedleTip = new(0, -7);
     internal float Radius { get; private set; } = 138;
     internal bool IndicatorOnly { get; init; }
+    internal bool SandContrast { get; init; }
+    private Color AccentGold => SandContrast ? new Color("ffe5a4") : RingGold;
     internal Vector2 UpperNeedleTip => new(0, -Radius + 35);
     internal Vector2 VisibleNeedleBase => new(0, -Radius + 57);
     internal Vector2 TopMarkerTip => new(0, -Radius - 44);
@@ -30,7 +32,8 @@ public partial class LibrarianOrbMagicCircle : Node2D
     private static readonly Color RingGold = new("eba466");
     private static readonly Color Shadow = new("18232a") { A = .75f };
     private static readonly Color FormGold = new("ffe8ac");
-    private static RingArtwork? _artwork;
+    private static RingArtwork? _standard, _sand;
+    private RingArtwork _artwork = null!;
     private Node2D _ring = null!, _motes = null!, _hand = null!;
     private Sprite2D _breathingHalo = null!, _halo = null!, _burst = null!, _pulse = null!, _accent = null!;
     private float _moteRefresh;
@@ -44,7 +47,7 @@ public partial class LibrarianOrbMagicCircle : Node2D
     public override void _Ready()
     {
         if (IndicatorOnly) return;
-        _artwork ??= CreateArtwork();
+        _artwork = SandContrast ? (_sand ??= CreateArtwork(true)) : (_standard ??= CreateArtwork(false));
         _ring = new Node2D { Scale = Vector2.One * (Radius / OuterRadius) };
         AddChild(_ring);
         _breathingHalo = AddLayer(_artwork.BreathingHalo, visible: false);
@@ -136,7 +139,7 @@ public partial class LibrarianOrbMagicCircle : Node2D
         SetOpacity(_burst, burst * strength * .70f);
         if (_burst.Visible) _burst.Scale = Vector2.One * (.5f * (1 + (1 - burst) * 35 / (OuterRadius + 10)));
         SetOpacity(_pulse, GlowStrength);
-        _accent.Modulate = new Color(RingGold, .52f)
+        _accent.Modulate = new Color(AccentGold, SandContrast ? .98f : .52f)
             .Lerp(FormGold, strength * .8f).Lerp(new Color("ffe3a4"), GlowStrength * .75f);
 
         // Decorations update at 30 Hz. The ring itself still rotates at frame rate.
@@ -190,10 +193,10 @@ public partial class LibrarianOrbMagicCircle : Node2D
         // Only the 22px tip rises in front of the crown.
         Vector2[] tip = [VisibleNeedleBase + new Vector2(-3.5f, 0),
             VisibleNeedleBase + new Vector2(3.5f, 0), UpperNeedleTip];
-        DrawColoredPolygon(tip, RingGold);
+        DrawColoredPolygon(tip, AccentGold);
         DrawPolyline([tip[0], tip[1], tip[2], tip[0]], Shadow, .8f, true);
         Vector2[] marker = [TopMarkerTip + new Vector2(-9, -7), TopMarkerTip + new Vector2(9, -7), TopMarkerTip];
-        DrawColoredPolygon(marker, RingGold);
+        DrawColoredPolygon(marker, AccentGold);
         DrawPolyline([marker[0], marker[1], marker[2], marker[0]], Shadow, 1f, true);
     }
 
@@ -201,17 +204,21 @@ public partial class LibrarianOrbMagicCircle : Node2D
     {
         _hand.DrawArc(Vector2.Zero, 11, 0, Mathf.Tau, 48, new Color(RingGold, .22f), 1, true);
         Vector2[] needle = [new(-4.5f, 6), new(4.5f, 6), UpperNeedleTip];
-        _hand.DrawColoredPolygon(needle, new Color(RingGold, .82f));
+        _hand.DrawColoredPolygon(needle, new Color(AccentGold, SandContrast ? 1f : .82f));
         _hand.DrawPolyline([needle[0], needle[1], needle[2], needle[0]], Shadow, 1.5f, true);
         _hand.DrawCircle(Vector2.Zero, 3.5f, new Color("f6d4a4"));
         _hand.DrawArc(Vector2.Zero, 4.5f, 0, Mathf.Tau, 24, Shadow, 1.5f, true);
     }
 
-    private static RingArtwork CreateArtwork()
+    private static RingArtwork CreateArtwork(bool sand)
     {
         const float inner = OuterRadius - 8;
-        var ring = new StringBuilder(Circle(OuterRadius, 4, "#18232a", .75f) + Circle(inner, 1, "#eba466", .22f));
-        var accent = new StringBuilder(Circle(OuterRadius, 1.5f, "white"));
+        // The Insatiable uses a 0.9 camera over amber dust. Back each fine line locally
+        // so the moving sand stays visible through the circle and the book stays in front.
+        var ring = new StringBuilder(Circle(OuterRadius, sand ? 5 : 4, "#18232a", sand ? .92f : .75f));
+        if (sand) ring.Append(Circle(inner, 3.2f, "#18232a", .78f));
+        ring.Append(Circle(inner, sand ? 1.4f : 1, sand ? "#ffdf97" : "#eba466", sand ? .86f : .22f));
+        var accent = new StringBuilder(Circle(OuterRadius, sand ? 2.1f : 1.5f, "white"));
         for (int i = 0; i < 24; i++)
         {
             bool major = i % 6 == 0;
@@ -219,8 +226,11 @@ public partial class LibrarianOrbMagicCircle : Node2D
             var unit = Vector2.FromAngle(i * Mathf.Tau / 24);
             var from = unit * (inner - length);
             var to = unit * inner;
-            (major ? accent : ring).Append(FormattableString.Invariant(
-                $"<line x1='{from.X}' y1='{from.Y}' x2='{to.X}' y2='{to.Y}' stroke='{(major ? "white" : "#eba466")}' stroke-width='{(major ? 1.7f : 1f)}' opacity='{(major ? 1f : .22f)}'/>"));
+            string Tick(string color, float width, float alpha) => FormattableString.Invariant(
+                $"<line x1='{from.X}' y1='{from.Y}' x2='{to.X}' y2='{to.Y}' stroke='{color}' stroke-width='{width}' opacity='{alpha}'/>");
+            if (sand) ring.Append(Tick("#18232a", major ? 4.5f : 3.2f, .84f));
+            if (major) accent.Append(Tick("white", sand ? 2.2f : 1.7f, 1));
+            else ring.Append(sand ? Tick("#ffe4a6", 1.5f, .9f) : Tick("#eba466", 1, .22f));
         }
 
         const float arcRadius = OuterRadius + 11;

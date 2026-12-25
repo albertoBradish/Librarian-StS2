@@ -2,9 +2,18 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
+#if REMINISCENCE
+using Librarian.LibrarianCode.Acts;
+#endif
 using STS2RitsuLib.Settings;
 
 namespace Librarian.Mechanics;
+
+public enum LibrarianCardArtVersion
+{
+    Redrawn = 0,
+    Classic = 1
+}
 
 public enum LibrarianLockedOrbDisplayMode
 {
@@ -13,9 +22,14 @@ public enum LibrarianLockedOrbDisplayMode
     ValueAndTurns = 2
 }
 
-/// <summary>Local presentation preferences. Never serialized into a run or used by combat rules.</summary>
+/// <summary>Local display and debug preferences. Saved runs retain their own route.</summary>
 public sealed class LibrarianPreferences050
 {
+#if REMINISCENCE
+    public ArchiveRouteChoice SecondAct { get; set; }
+    public ArchiveRouteChoice ThirdAct { get; set; }
+#endif
+    public LibrarianCardArtVersion CardArtVersion { get; set; } = LibrarianCardArtVersion.Redrawn;
     public bool CardEffects { get; set; } = true;
     public bool LegacyDrawEffects { get; set; }
     public bool OrbEffects { get; set; } = true;
@@ -34,11 +48,19 @@ public sealed class LibrarianPreferences050
     public int EffectLimit { get; set; } = 24;
     internal static LibrarianPreferences050 CreateDefaults() => new();
     internal static LibrarianPreferences050 Current { get; private set; } = CreateDefaults();
-    internal static string FilePath => ProjectSettings.GlobalizePath("user://Librarian/presentation.json");
+    internal static event Action? CardArtVersionChanged;
+    private static LibrarianCardArtVersion _appliedCardArtVersion = Current.CardArtVersion;
+    internal static string FilePath => LibrarianStorage.Name("presentation.json");
     private static string _statusKey = "";
     internal static string Status => _statusKey.Length == 0 ? "" : LibrarianLanguage.Text("main_menu_ui", "LIBRARIAN_SETTINGS." + _statusKey);
     internal static void Normalize(LibrarianPreferences050 p)
     {
+#if REMINISCENCE
+        if (!Enum.IsDefined(p.SecondAct)) p.SecondAct = ArchiveRouteChoice.Random;
+        if (!Enum.IsDefined(p.ThirdAct)) p.ThirdAct = ArchiveRouteChoice.Random;
+#endif
+        if (!Enum.IsDefined(p.CardArtVersion))
+            p.CardArtVersion = LibrarianCardArtVersion.Redrawn;
         p.EffectOpacity = Math.Clamp(p.EffectOpacity, 10, 100);
         p.SoundVolume = Math.Clamp(p.SoundVolume, 0, 100);
         p.EffectLimit = Math.Clamp(p.EffectLimit, 4, 40);
@@ -57,9 +79,10 @@ public sealed class LibrarianPreferences050
         }
         else if (values["LockedOrbValues"] is JsonValue oldMode && oldMode.TryGetValue<bool>(out bool showValues) && showValues)
             mode = LibrarianLockedOrbDisplayMode.ValueAndTurns;
-        // Sanitize only the mode before deserialization, so malformed mode values do
-        // not discard unrelated saved preferences. The old boolean is read-only input.
         values[nameof(LockedOrbDisplay)] = (int)mode;
+        // A malformed art selection should not discard the player's other settings.
+        if (values[nameof(CardArtVersion)] is not JsonValue art || !art.TryGetValue<int>(out _))
+            values.Remove(nameof(CardArtVersion));
         var result = JsonSerializer.Deserialize<LibrarianPreferences050>(values.ToJsonString()) ?? CreateDefaults();
         Normalize(result);
         return result;
@@ -68,7 +91,7 @@ public sealed class LibrarianPreferences050
     {
         try
         {
-            Current = File.Exists(FilePath) ? Deserialize(File.ReadAllText(FilePath)) : CreateDefaults();
+            Current = LibrarianStorage.Read(FilePath) is { } json ? Deserialize(json) : CreateDefaults();
             Normalize(Current);
         }
         catch (Exception e)
@@ -77,15 +100,14 @@ public sealed class LibrarianPreferences050
             _statusKey = "preferences_load_failed";
             Librarian.LibrarianCode.MainFile.Logger.Warn("Settings load: " + e.GetType().Name);
         }
+        NotifyCardArtVersionChanged();
     }
     internal static void Save()
     {
         Normalize(Current);
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(Current, new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(FilePath + ".tmp", FilePath, true);
+            LibrarianStorage.SaveJson(FilePath, Current, text => Deserialize(text) is not null);
             _statusKey = "";
         }
         catch (Exception e)
@@ -93,11 +115,23 @@ public sealed class LibrarianPreferences050
             _statusKey = "preferences_save_failed";
             Librarian.LibrarianCode.MainFile.Logger.Warn("Settings save: " + e.GetType().Name);
         }
+        NotifyCardArtVersionChanged();
+    }
+    private static void NotifyCardArtVersionChanged()
+    {
+        if (_appliedCardArtVersion == Current.CardArtVersion) return;
+        _appliedCardArtVersion = Current.CardArtVersion;
+        CardArtVersionChanged?.Invoke();
     }
     internal static void Reset() { Current = CreateDefaults(); Save(); }
     internal static IModSettingsValueBinding<T> Bind<T>(string key, Func<LibrarianPreferences050, T> read, Action<LibrarianPreferences050, T> write)
         => Bind(key, read, write, read(CreateDefaults()));
     internal static IModSettingsValueBinding<T> Bind<T>(string key, Func<LibrarianPreferences050, T> read, Action<LibrarianPreferences050, T> write, T defaultValue)
         => ModSettingsBindings.WithDefault(ModSettingsBindings.Callback("Librarian", key,
-            () => read(Current), value => { write(Current, value); Normalize(Current); }, Save), () => defaultValue);
+            () => read(Current), value =>
+            {
+                write(Current, value);
+                Normalize(Current);
+                NotifyCardArtVersionChanged();
+            }, Save), () => defaultValue);
 }

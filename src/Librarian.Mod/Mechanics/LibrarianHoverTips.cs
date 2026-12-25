@@ -114,13 +114,45 @@ internal static class LibrarianHoverTips
     }
 
     internal static IEnumerable<IHoverTip> Expand(IEnumerable<IHoverTip> roots)
+        => ExpandReferences(roots, LibrarianPreferences050.Current.CompactHoverTips);
+
+    internal static IEnumerable<IHoverTip> ForCard(CardModel card, IEnumerable<IHoverTip> native, string text)
+    {
+        // Inspect-card fits one text column. Only shorten the forms that wrapped
+        // in the native layout scan. A direct gold term is never a nested tip.
+        string language = LibrarianLanguage.Selected;
+        bool crowded = card.Id.Entry switch
+        {
+            "LIBRARIAN-STUDY_NOTES" => true,
+            "LIBRARIAN-OVERLIMIT_FORM" => !card.IsUpgraded || language == "fra",
+            "LIBRARIAN-RIDGE_WARD" => language == "fra" || (card.IsUpgraded && (language is "eng" or "spa")),
+            "LIBRARIAN-LIFE_SYMPHONY" => language is "fra" or "spa",
+            "LIBRARIAN-COOLDOWN" or "LIBRARIAN-READ_WIDELY" or "LIBRARIAN-TIDAL_MARK" => language == "fra",
+            _ => false
+        };
+
+        // In French even the short list wraps on the base form. Ethereal
+        // already explains its exhaust consequence; keep actual Exhaust intact.
+        if (language == "fra" && card.Id.Entry == "LIBRARIAN-OVERLIMIT_FORM"
+            && card.Keywords.Contains(CardKeyword.Ethereal) && !card.Keywords.Contains(CardKeyword.Exhaust))
+        {
+            var exhaust = HoverTipFactory.FromKeyword(CardKeyword.Exhaust).Id;
+            native = native.Where(t => t.Id != exhaust);
+        }
+        bool compact = crowded || LibrarianPreferences050.Current.CompactHoverTips;
+        var tips = native.Concat(ExpandReferences(DirectForText(text), compact));
+        if (card.DynamicVars.Any(pair => pair.Key == "Energy")) tips = tips.Append(HoverTipFactory.ForEnergy(card));
+        return ExpandReferences(tips, compact);
+    }
+
+    private static IEnumerable<IHoverTip> ExpandReferences(IEnumerable<IHoverTip> roots, bool compact)
     {
         // Preserve native instanced tips, empty IDs and smart-tip preference.
         // The visited set guards only newly followed static references.
         var expanded = IHoverTip.RemoveDupes(roots).ToList();
         var pending = new Queue<IHoverTip>(expanded);
         var visited = expanded.Where(t => !string.IsNullOrEmpty(t.Id)).Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
-        var compactIds = LibrarianPreferences050.Current.CompactHoverTips
+        var compactIds = compact
             ? CompactNestedKeys.Select(key => Tip(key).Id).ToHashSet(StringComparer.Ordinal) : null;
         while (pending.TryDequeue(out var tip))
         {
@@ -146,9 +178,7 @@ internal static class LibrarianCardHoverTips
     {
         if (__instance is not ILibrarianCard) return;
         string text = __instance.GetDescriptionForPile(PileType.None);
-        var tips = __result.Concat(LibrarianHoverTips.ForText(text));
-        if (__instance.DynamicVars.Any(pair => pair.Key == "Energy")) tips = tips.Append(HoverTipFactory.ForEnergy(__instance));
-        __result = LibrarianHoverTips.Expand(tips).ToArray();
+        __result = LibrarianHoverTips.ForCard(__instance, __result, text).ToArray();
     }
 }
 

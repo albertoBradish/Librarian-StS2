@@ -13,19 +13,17 @@ namespace Librarian.Mechanics;
 /// <summary>Presentation receives actual results; it never chooses gameplay targets or consumes RNG.</summary>
 internal static partial class LibrarianSpellVisuals
 {
-    private sealed class HitCooldown { internal ulong Last; }
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Creature, HitCooldown> ShieldHits = new();
     // Compatibility callers retain VFX/power behavior without creating a fake CardPlay.
     internal static void CardPlayed(Player player, CardType type) => LibrarianOrbVfx.Safely(() =>
         CardPlayedCore(player, type, LibrarianSpineRuntime.Find(player.Creature) is not null));
 
-    private static void CardPlayedCore(Player player, CardType type, bool ownedGesture)
+    private static void CardPlayedCore(Player player, CardType type, bool ownedGesture, bool showPowerCircle = true)
     {
         if (TestMode.IsOn || DisplayServer.GetName() == "headless" || SaveManager.Instance.PrefsSave.FastMode == FastModeType.Instant) return;
         var creature = NCombatRoom.Instance?.GetCreatureNode(player.Creature);
         if (creature is null || player.Creature.IsDead) return;
         if (!ownedGesture && !LibrarianPreferences050.Current.ReducedMotion) FindMotion(creature)?.PlayCardGesture(type);
-        if (type == CardType.Power && LibrarianRuntime.TryGet(player, out var session) && session is not null)
+        if (showPowerCircle && type == CardType.Power && LibrarianRuntime.TryGet(player, out var session) && session is not null)
             LibrarianOrbPanel.GetDisplay(session)?.MagicCircle.CastRevolution();
         // Per-card preparation is supplied by LibrarianCardVfx050.
     }
@@ -40,17 +38,6 @@ internal static partial class LibrarianSpellVisuals
     // Attack cards already request the game's native hit effect. A second
     // detached hand pasted onto the target made the gesture look disconnected.
     internal static void AttackImpact(Creature target) { }
-    internal static void PerfectBlock(Creature target, DamageResult result)
-    {
-        if (result.BlockedDamage > 0 && result.UnblockedDamage == 0 && result.WasFullyBlocked)
-        {
-            var cooldown = ShieldHits.GetValue(target, _ => new HitCooldown());
-            ulong now = Time.GetTicksMsec();
-            if (cooldown.Last != 0 && now - cooldown.Last < 120) return;
-            cooldown.Last = now;
-            AddEffect(target, LibrarianSpellEffect.Kind.ShieldHit);
-        }
-    }
     internal static void Settlement(Creature target, OrbKind kind) => AddEffect(target, kind switch
     {
         OrbKind.Fire => LibrarianSpellEffect.Kind.Fire,

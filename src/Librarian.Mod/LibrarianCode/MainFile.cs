@@ -26,6 +26,8 @@ public partial class MainFile : Node
 
         Librarian.Mechanics.LibrarianUnlocks040.Initialize();
         Librarian.Mechanics.LibrarianSettings041.Initialize();
+        Librarian.Mechanics.LibrarianUiLifecycle.Initialize();
+        Librarian.Mechanics.LibrarianCardArtwork.Initialize();
         // Requires the real pinned G1 58-clip native bank before any character is constructed.
         Librarian.Mechanics.LibrarianSpineIntegration.Initialize(
             Librarian.Mechanics.LibrarianSpineAssetPins.Prepared(), e => Logger.Warn("Spine presentation: " + e));

@@ -28,33 +28,58 @@ internal static class LibrarianCardRemasterVfx
         internal readonly long Identity = Interlocked.Increment(ref _nextHit);
         internal LibrarianCardFlightVfx? Effect;
     }
-    private sealed record HitStamp(long Identity);
+    private sealed record HitStamp(long Identity, bool PerformedRelease);
     private sealed class PendingHits { internal readonly ConditionalWeakTable<Creature,HitStamp> Targets = new(); }
     private static long _nextHit;
     private static readonly ConditionalWeakTable<CardModel,PendingHits> PendingResults = new();
-    private static void MarkResult(CardModel card,Creature target,long identity)
+    private static void MarkResult(CardModel card,Creature target,long identity,bool performedRelease = false)
     {
         var targets = PendingResults.GetValue(card,_ => new PendingHits()).Targets;
         targets.Remove(target);
-        targets.Add(target,new(identity));
+        targets.Add(target,new(identity,performedRelease));
     }
     private static readonly ConditionalWeakTable<AttackCommand, Attachment> Attached = new();
-    internal static Action<LibrarianCardRemasterObservation>? Observer;
+    internal static Action<LibrarianCardRemasterObservation>? Observer = null;
 
-    internal static AttackCommand Attach(AttackCommand command, CardModel card, CardPlay play)
+    internal static AttackCommand Attach(AttackCommand command, CardModel card, CardPlay play, int paidFire = 0)
     {
-        if (!LibrarianCardVfx050.TryProfile(card, out var profile) || Attached.TryGetValue(command, out _)) return command;
+        if (Attached.TryGetValue(command, out _)) return command;
         Attached.Add(command, new());
+        if (!LibrarianCardVfx050.TryProfile(card, out var profile))
+        {
+            bool hasTarget = false;
+            command.WithHitVfxNode(_ => { hasTarget = true; return null; });
+            return command.BeforeDamage(() =>
+            {
+                if (hasTarget && command.HitSfx is null && command.TmpHitSfx is null)
+                    LibrarianOrbVfx.Safely(() => LibrarianAttackAudio.Contact(card));
+                hasTarget = false;
+                return Task.CompletedTask;
+            });
+        }
         var recipe = LibrarianRemasterRecipe.For(card.GetType().Name, profile);
         var hits = new List<HitPresentation>();
+        int hitIndex = 0;
+        int round = 0;
+        LibrarianCardFlightVfx? tideFront = null;
+        var folio = LibrarianFolioInk.ActionFor(card);
         string? nativeHitVfx = null;
         bool nativeSuppressed = false;
         // This boundary is for our card builders, which do not install BeforeDamage logic.
         // Do not apply it to foreign builders: the native BeforeDamage setter is not additive.
         command.WithHitVfxNode(target =>
         {
-            if (hits.Count == 0) nativeHitVfx = command.HitVfx;
+            if (hits.Count == 0)
+            {
+                nativeHitVfx = command.HitVfx;
+                if (round++ > 0 && LibrarianCardMotionCatalog.RepeatsOnHit(card.GetType().Name))
+                    LibrarianSpineRuntime.React(card.Owner, card.GetType().Name, LibrarianSpineCardExecution.Get(play).Id);
+            }
             var hit = new HitPresentation(target);
+            int ordinal = hitIndex++;
+            if (folio == FolioAction.Needles && ordinal > 0)
+                LibrarianOrbVfx.Safely(() => LibrarianSpineRuntime.Find(card.Owner.Creature)?.
+                    NeedleHitStarted(LibrarianSpineCardExecution.Get(play).Id, ordinal));
             hits.Add(hit); // Include rejected visuals: the native target was already selected.
             LibrarianOrbVfx.Safely(() =>
             {
@@ -65,7 +90,8 @@ internal static class LibrarianCardRemasterVfx
                 if (targetBox is null || casterBox is null) return;
                 if (LibrarianCardVfx050.Active >= LibrarianPreferences050.Current.EffectLimit)
                 { LibrarianCardVfx050.RecordDropped(); return; }
-                Vector2 start = LibrarianSpineRuntime.TryGetSocket(card.Owner.Creature, LibrarianSpineSocket.ScreenRight, out var socket)
+                var castingHand = LibrarianSpineMotionProfiles.Resolve(card)?.Socket ?? LibrarianSpineSocket.ScreenRight;
+                Vector2 start = LibrarianSpineRuntime.TryGetSocket(card.Owner.Creature, castingHand, out var socket)
                     ? socket.GlobalPosition : casterBox.GetGlobalTransform() * (casterBox.Size * new Vector2(.65f, .45f));
                 Vector2 end = targetBox.GetGlobalTransform() * (targetBox.Size * new Vector2(.5f, .46f));
                 if (recipe.Motion is LibrarianRemasterMotion.GroundRoots or LibrarianRemasterMotion.WaterSurge)
@@ -78,12 +104,20 @@ internal static class LibrarianCardRemasterVfx
                 {
                     Name = "LibrarianCardFlightVfx", Profile = profile, Card = card, Play = play,
                     Target = target, StartGlobal = start, EndGlobal = end,
-                    HitIdentity = hit.Identity,
+                    HitIdentity = hit.Identity, Folio = folio, FolioOrdinal = ordinal,
+                    PassNumber = round, PaidFire = paidFire, LeadsBurningPass = hits.Count == 1,
                     Recipe = recipe, TargetDesignSize = targetBox.Size,
                     DesignScale = targetBox.GetGlobalTransform().Scale.Abs().X,
                     TravelDuration = MegaCrit.Sts2.Core.Saves.SaveManager.Instance.PrefsSave.FastMode
                         == MegaCrit.Sts2.Core.Settings.FastModeType.Fast ? recipe.Fast : recipe.Normal
                 };
+                if (folio == FolioAction.Tide && (tideFront is null ||
+                    start.DistanceSquaredTo(end) > tideFront.StartGlobal.DistanceSquaredTo(tideFront.EndGlobal)))
+                {
+                    if (tideFront is not null) tideFront.CarriesTide = false;
+                    tideFront = hit.Effect;
+                    tideFront.CarriesTide = true;
+                }
                 // The old universal slash would otherwise fire before the flight arrived.
                 // Suppression is scoped to this native hit, restored before damage/next hit.
                 if (command.HitVfx is "vfx/vfx_attack_slash" or "vfx/vfx_bite")
@@ -101,6 +135,10 @@ internal static class LibrarianCardRemasterVfx
             try
             {
                 if (hits.Any(hit => hit.Effect is not null)) await Cmd.CustomScaledWait(recipe.Fast, recipe.Normal);
+                // One native damage pass can hit many recipients. Sound belongs to that
+                // pass, even when the player disabled particles or skipped the flight.
+                if (hits.Count != 0 && command.HitSfx is null && command.TmpHitSfx is null)
+                    LibrarianOrbVfx.Safely(() => LibrarianAttackAudio.Contact(card));
                 foreach (var hit in hits)
                 {
                     MarkResult(card,hit.Target,hit.Identity);
@@ -124,7 +162,10 @@ internal static class LibrarianCardRemasterVfx
                             && (effect is null || effect.TargetStillPresent());
                         if (targetPresent && nativeHitVfx is not null && (!contact || nativeHitVfx == "vfx/vfx_bite"))
                         {
-                            if (contact && nativeHitVfx == "vfx/vfx_bite") effect!.AddBoundedBite();
+                            if (contact && nativeHitVfx == "vfx/vfx_bite")
+                            {
+                                if (!effect!.HasVisualRemasterFlight) effect.AddBoundedBite();
+                            }
                             else VfxCmd.PlayOnCreatureCenter(hit.Target,nativeHitVfx);
                             if (!contact) Observer?.Invoke(new(card.GetType().Name,"native-fallback",hit.Target,play,effect,
                                 effect?.ObservationId ?? 0,effect?.HasContact,hit.Identity));
@@ -137,11 +178,14 @@ internal static class LibrarianCardRemasterVfx
                 if (nativeSuppressed) command.WithHitFx(nativeHitVfx,command.HitSfx,command.TmpHitSfx);
                 nativeSuppressed = false;
                 hits.Clear();
+                tideFront = null;
             }
         });
     }
 
-    internal static async Task Delayed(CardModel source, Creature target)
+    internal static Task Delayed(CardModel source, Creature target) => DelayedRecorded(source, target, 0m);
+
+    internal static async Task DelayedRecorded(CardModel source, Creature target, decimal recordedDamage)
     {
         long hitIdentity = Interlocked.Increment(ref _nextHit);
         LibrarianCardFlightVfx? effect = null;
@@ -156,17 +200,22 @@ internal static class LibrarianCardRemasterVfx
             { LibrarianCardVfx050.RecordDropped(); return; }
             Vector2 start = LibrarianSpineRuntime.TryGetSocket(source.Owner.Creature, LibrarianSpineSocket.Book, out var socket)
                 ? socket.GlobalPosition : ownerBox.GetGlobalTransform() * (ownerBox.Size / 2);
+            var recipe = LibrarianRemasterRecipe.For(source.GetType().Name, profile);
             effect = new LibrarianCardFlightVfx
             {
                 Name = "LibrarianDelayedFlightVfx", Card = source, Target = target, Profile = profile,
+                RecordedDamage = recordedDamage,
                 HitIdentity = hitIdentity,
-                Recipe = LibrarianRemasterRecipe.For(source.GetType().Name, profile), TargetDesignSize = targetBox.Size,
+                Recipe = recipe, TargetDesignSize = targetBox.Size,
                 StartGlobal = start, EndGlobal = targetBox.GetGlobalTransform() * (targetBox.Size * new Vector2(.5f,.46f)),
                 DesignScale = targetBox.GetGlobalTransform().Scale.Abs().X,
                 TravelDuration = MegaCrit.Sts2.Core.Saves.SaveManager.Instance.PrefsSave.FastMode
-                    == MegaCrit.Sts2.Core.Settings.FastModeType.Fast ? .16f : .32f
+                    == MegaCrit.Sts2.Core.Settings.FastModeType.Fast ? recipe.Fast : recipe.Normal
             };
             room.CombatVfxContainer.AddChild(effect);
+            if (LibrarianCardMotionCatalog.ByCard.TryGetValue(source.GetType().Name, out var route) &&
+                LibrarianSpineRuntime.Find(source.Owner.Creature) is { } driver)
+                effect.PrepareDelayedRelease(route, driver);
         });
         if (effect is null) { MarkResult(source,target,hitIdentity); return; }
         await Cmd.CustomScaledWait(effect.Recipe.Fast, effect.Recipe.Normal);
@@ -174,16 +223,19 @@ internal static class LibrarianCardRemasterVfx
         {
             if (GodotObject.IsInstanceValid(effect) && effect.IsInsideTree() && !effect.IsQueuedForDeletion()) effect.Contact();
         });
-        MarkResult(source,target,hitIdentity);
+        MarkResult(source,target,hitIdentity, GodotObject.IsInstanceValid(effect) && effect.PerformedDelayedRelease);
     }
 
-    internal static void Result(CardModel card, Creature target, Creature? receiver = null)
+    // A true result means this hit's registered wind-up already performed the body release.
+    internal static bool Result(CardModel card, Creature target, Creature? receiver = null)
     {
         long identity = 0;
+        bool performedRelease = false;
         if (PendingResults.TryGetValue(card,out var pending) && pending.Targets.TryGetValue(target,out var stamp))
-        { identity = stamp.Identity; pending.Targets.Remove(target); }
+        { identity = stamp.Identity; performedRelease = stamp.PerformedRelease; pending.Targets.Remove(target); }
         Observer?.Invoke(new(card.GetType().Name,"native-result",receiver ?? target,null,null,
             HitIdentity:identity,OriginalTarget:target));
+        return performedRelease;
     }
 }
 
@@ -194,6 +246,9 @@ public partial class LibrarianCardFlightVfx : Node2D
     internal CardModel Card { get; init; } = null!;
     internal CardPlay? Play { get; init; }
     internal long HitIdentity { get; init; }
+    internal int PassNumber { get; init; }
+    internal int PaidFire { get; init; }
+    internal bool LeadsBurningPass { get; init; }
     internal ulong ObservationId { get; private set; }
     internal Creature Target { get; init; } = null!;
     internal Vector2 StartGlobal { get; init; }
@@ -210,6 +265,17 @@ public partial class LibrarianCardFlightVfx : Node2D
     private readonly Vector2[] _fluid = new Vector2[36];
     private Vector2 _end;
     private float _age, _contactAge;
+    private LibrarianCardMotion? _pendingRelease;
+    private float _releaseStart;
+    internal bool PerformedDelayedRelease { get; private set; }
+
+    internal void PrepareDelayedRelease(LibrarianCardMotion route, LibrarianSpinePoseDriver driver)
+    {
+        float lead = driver.LeadToReactionRelease(route);
+        if (lead <= 0) return;
+        _releaseStart = Math.Max(0, TravelDuration - lead);
+        _pendingRelease = route;
+    }
     private float _contactLifetime = .38f;
     private LibrarianNativeCardLayersVfx? _nativeFlight;
     private LibrarianNativeCardLayersVfx? _nativeContact;
@@ -226,7 +292,9 @@ public partial class LibrarianCardFlightVfx : Node2D
         _targetNode = _room?.GetCreatureNode(Target);
         GlobalPosition = StartGlobal;
         _end = ToLocal(EndGlobal);
-        _nativeFlight = LibrarianNativeCardLayersVfx.Create(Recipe.Motion,TargetDesignSize,flight:true);
+        PrepareHeat();
+        if (Folio == FolioAction.None && !HasVisualRemasterFlight)
+            _nativeFlight = LibrarianNativeCardLayersVfx.Create(Recipe.Motion,TargetDesignSize,flight:true);
         if (_nativeFlight is not null) { _nativeFlight.Scale=Vector2.One*Unit; AddChild(_nativeFlight); }
         LibrarianCardRemasterVfx.Observer?.Invoke(new(Card.GetType().Name,"flight",Target,Play,this,ObservationId,HasContact,HitIdentity));
     }
@@ -248,7 +316,11 @@ public partial class LibrarianCardFlightVfx : Node2D
         if (!TargetStillPresent()) { QueueFree(); return false; }
         HasContact = true;
         _contactAge = 0;
-        _nativeContact = LibrarianNativeCardLayersVfx.Create(Recipe.Motion,TargetDesignSize);
+        AnimateHeat();
+        if (Folio != FolioAction.None) _contactLifetime = FolioTail;
+        else if (HasVisualRemasterFlight) _contactLifetime = PrintedTail;
+        else
+            _nativeContact = LibrarianNativeCardLayersVfx.Create(Recipe.Motion,TargetDesignSize);
         if (_nativeContact is not null)
         {
             _nativeContact.Position = _end;
@@ -278,8 +350,17 @@ public partial class LibrarianCardFlightVfx : Node2D
             && (prefs.TeammateEffects || MegaCrit.Sts2.Core.Context.LocalContext.IsMe(Card.Owner));
         if ((!finishingContact && !LibrarianCardVfx050.Available(Card.Owner)) || _age > 1.5f)
         { QueueFree(); return; }
+        if (!HasContact && _pendingRelease is { } release && _age >= _releaseStart)
+        {
+            _pendingRelease = null;
+            // The actual damage wait is untouched. Only this hit's presentation can start the body,
+            // and the result hook may still supply the original fallback if the driver declines it.
+            LibrarianOrbVfx.Safely(() =>
+                PerformedDelayedRelease = LibrarianSpineRuntime.Find(Card.Owner.Creature)?.React(release, null) == true);
+        }
         if (_nativeFlight is not null && GodotObject.IsInstanceValid(_nativeFlight))
             _nativeFlight.Position = Point(Mathf.SmoothStep(0,1,Progress));
+        AnimateHeat();
         if (HasContact && _contactAge >= _contactLifetime) { _naturalFinish = true; QueueFree(); return; }
         QueueRedraw();
     }
@@ -304,6 +385,11 @@ public partial class LibrarianCardFlightVfx : Node2D
         var prefs = LibrarianPreferences050.Current;
         float alpha = prefs.EffectOpacity / 100f;
         if (alpha <= .002f) return;
+        if (CardStroke == Stroke.FolioFire) { DrawBurningManuscript(alpha, prefs.ReducedMotion, prefs.Particles); return; }
+        if (DrawBookAttack(alpha, prefs.ReducedMotion, prefs.Particles) ||
+            DrawElementAttack(alpha, prefs.ReducedMotion, prefs.Particles)) return;
+        if (Folio != FolioAction.None) { DrawFolioFlight(alpha, prefs.ReducedMotion, prefs.Particles); return; }
+        if (TryDrawVisualRemasterFlight(alpha, prefs.ReducedMotion, prefs.Particles)) return;
         Color c = LibrarianCardVfx050.Tint(Profile.Element);
         Color light = c.Lightened(.65f);
         float u = Unit;

@@ -1,56 +1,34 @@
-# Building Librarian / 构建说明
+# Building Librarian V2.0.0 / 构建说明
 
-The public tree contains the mod's authored source and production assets. It does
-not include game files, decompiled sources, dependency DLLs, private configuration,
-saves, original planning spreadsheets, or the internal research history.
+公开源码可用于个人研究和编译。运行时资源取自同版 Release 的 `Librarian.pck`。游戏、SDK 和 RitsuLib 另行准备。构建脚本只写入本地隔离目录，不安装到游戏。
 
-## Pure rules, without the game
+## Offline tests
 
-Install **.NET SDK 9.0.317** (`global.json` disables roll-forward), then run:
+Use .NET SDK 9.0.317 (see `global.json`) and Python 3.11 or newer. Run from the repository root.
 
 ```powershell
 dotnet run --project tests/Librarian.Core.Tests/Librarian.Core.Tests.csproj -c Release
+dotnet run --project tests/Librarian.Progress.Tests/Librarian.Progress.Tests.csproj -c Release
+python tests/test_update_note_style.py
+python scripts/check_update_notes.py RELEASE_NOTES.txt --version 2.0.0
 ```
 
-The console test runner exits nonzero on failure. CI runs Core and Progress JSON
-tests, plus the offline Loader and bundle tests when their files are present.
-It does not build the proprietary game integration or certify native gameplay.
+## Windows native build
 
-## Unified V1.4.11 development build (Windows)
+Use the matching game data from a licensed installation. Place its `data_sts2_windows_x86_64` directory inside the indicated private folder. The project checks the game assembly hash before compiling.
 
-The six content DLLs share one source tree. The loader selects the DLL for the installed game's exact release version. The shared PCK contains the production art and animations covered by the asset license.
+| Branch | Game | Commit | SDK folder | RitsuLib API |
+| --- | --- | --- | --- | --- |
+| public | 0.111.1 | cc1f9462 | `.research/game-sdk-20261116/steam-0.111.1/` | 0.111.0 |
+| public-beta | 0.115.0 | 5b7e59a8 | `.research/game-sdk-20261210/0.115.0/` | 0.114.0 |
 
-Install .NET SDK 9.0.317 in `.research/tools/dotnet/`, MegaDot 4.5.1 mono in `.research/tools/megadot/`, and provision these private game copies from legally obtained installations. The builder checks each game assembly against its SHA-256 before deployment.
-
-| Game | Commit | Local SDK directory |
-| --- | --- | --- |
-| 0.107.1 | 59260271 | `.research/channels/stable/workspace/.research/ritsu-game/` |
-| 0.111.0 | 41cef1ea | `.research/ritsu-game/` |
-| 0.111.1 | cc1f9462 | `.research/game-sdk-20261116/steam-0.111.1/` |
-| 0.113.0 | 16ac0fe3 | `.research/game-sdk-20261112/steam-0.113.0/` |
-| 0.113.1 | d09d48e5 | `.research/game-sdk-20261114/steam-0.113.1/` |
-| 0.114.0 | a7b9a9c0 | `.research/game-sdk-20261125/steam-0.114.0/` |
-
-Supply the full upstream RitsuLib GitHub bundles in `.research/tools/ritsulib/v0.6.13/` and `.research/tools/ritsulib/v0.6.16/`. The builder uses 0.6.16 to compile the 0.114.0 variant and run all isolated targets. It compiles the other variants against 0.6.13. The exact per-file checksums are in [ritsulib-build-inputs.json](scripts/ritsulib-build-inputs.json). Copy `src/Librarian.Mod/Directory.Build.props.example` to its ignored sibling `Directory.Build.props`. Run from the repository with Python 3.12 or later.
+Install the full [RitsuLib 0.6.23 bundle](https://github.com/BAKAOLC/STS2-RitsuLib/releases/tag/v0.6.23) in `.research/tools/ritsulib/v0.6.23/` with `RitsuLib.References.props`, `compat` and `shared` at its root. Put the pinned .NET SDK on PATH. NuGet restores Godot.NET.Sdk 4.5.1.
 
 ```powershell
-python scripts/build_unified_librarian.py --pack
+python scripts/build_librarian.py 0.111.1
+python scripts/build_librarian.py 0.115.0
 ```
 
-NuGet restores Godot.NET.Sdk 4.5.1. The builder compiles all six targets and the loader, exports the PCK, checks the bundle, and deploys to `.research/unified-v1.4.11/runtimes/<game-version>/`. The candidate at `outputs/revision-v1.4.11/candidate/Librarian/` contains four root files and six `compat/<game-version>/Librarian.dll` files. A single `--target <game-version>` performs a diagnostic compile. Keep the original Steam game and its saves separate from all test runs.
+Each command writes a DLL and a game-specific manifest under `.research/build/<game>/code-only/`. To assemble a complete personal build, add `--pck PATH_TO_Librarian.pck` with the [V2.0.0 resource pack](https://github.com/albertoBradish/Librarian-StS2/releases/download/v2.0.0/Librarian.pck). The script verifies its SHA-256 and writes three files under `.research/build/<game>/Librarian/`. Use an isolated test installation and keep your saves separate.
 
-Historical `Development*.cs` audit helpers remain compiled because production
-entry points reference them. Some opt-in audits contain maintainer-specific
-output paths and need review before use on another computer. They are disabled
-in normal play. Compilation alone does not certify menu/new-run/combat/save/reload
-or multiplayer operation. A release must retain its own menu/new-run/combat/save/reload
-evidence for both fixed game channels. A fresh public-clone native build remains
-separate from the maintainer's local evidence.
-
-Before running an isolated game, independently verify save paths and Steam Cloud
-isolation. Do not run the internal recovery modes as a normal player install step.
-The maintainer's `run_unified_game.py` and runtime-log policy tool are internal
-native-validation infrastructure and are not in the public export allowlist.
-Their local results do not certify a separate public-clone runtime. Offline
-loader tests use `dotnet run --project tests/Librarian.Loader.Tests/Librarian.Loader.Tests.csproj -c Release`;
-bundle tests use `python tests/test_librarian_bundle.py`.
+The public tree contains the production source, embedded motion data and artwork. Localization tables match the standalone PCK. The private art export baseline, diagnostics, game files and third-party binaries stay outside this repository. This build reuses the released resource pack. See [metadata](release-metadata.json) for the original file identities. Local builds can have different DLL hashes.

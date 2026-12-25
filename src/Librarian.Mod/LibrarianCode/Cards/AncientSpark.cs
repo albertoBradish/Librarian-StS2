@@ -11,8 +11,7 @@ namespace Librarian.LibrarianCode.Cards;
 
 public sealed class AncientSpark() : OrbUtilityCard(1, CardType.Skill, CardRarity.Ancient, TargetType.Self)
 {
-    public override string PortraitPath => "res://Librarian/images/card_portraits/ancient_spark.png";
-    public override string CustomPortraitPath => "res://Librarian/images/card_portraits/ancient_spark.png";
+    protected override string PortraitFileName => "ancient_spark.png";
     protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Fire", 7m)];
     protected override async Task OnPlay(PlayerChoiceContext context, CardPlay play)
     {

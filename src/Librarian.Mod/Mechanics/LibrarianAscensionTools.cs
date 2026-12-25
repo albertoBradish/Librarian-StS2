@@ -26,6 +26,7 @@ internal static class LibrarianAscensionTools
         }
     }
 
+#if !LIBRARIAN_WORKSHOP || LIBRARIAN_STORAGE
     internal static void Apply(bool reset, IModSettingsUiActionHost host)
     {
         if (!LibrarianDebugReset.CanReset || LibrarianDebugReset.IsBusy)
@@ -42,6 +43,7 @@ internal static class LibrarianAscensionTools
             stats.MaxAscension = reset ? 0 : Math.Max(10, oldMax);
             stats.PreferredAscension = reset ? 0 : oldSelected;
             SaveManager.Instance.SaveProgressFile();
+#if !LIBRARIAN_STORAGE
             string path = ProjectSettings.GlobalizePath(SaveManager.Instance.GetProfileScopedPath(Path.Combine("saves", "progress.save")));
             var saved = JsonNode.Parse(File.ReadAllText(path));
             string id = ModelDb.Character<LibrarianCharacter>().Id.ToString();
@@ -49,6 +51,13 @@ internal static class LibrarianAscensionTools
             if (rows is not { Length: 1 } || rows[0]?["max_ascension"]?.GetValue<int>() != stats.MaxAscension
                 || rows[0]?["preferred_ascension"]?.GetValue<int>() != stats.PreferredAscension)
                 throw new IOException("Ascension progress could not be read back.");
+#else
+            // ModHelper returns a detached progress snapshot, not a disk receipt.
+            var saved = MegaCrit.Sts2.Core.Modding.ModHelper.GetProgress();
+            var row = saved?.CharStats.SingleOrDefault(c => c.Id == ModelDb.Character<LibrarianCharacter>().Id);
+            if (row?.MaxAscension != stats.MaxAscension || row.PreferredAscension != stats.PreferredAscension)
+                throw new IOException("Ascension snapshot mismatch.");
+#endif
             _statusKey = reset ? "ascension_reset_done" : "ascension_unlock_done";
             MainFile.Logger.Info($"LIBRARIAN_ASCENSION_APPLIED reset={reset} max={stats.MaxAscension} selected={stats.PreferredAscension} historiesChanged=False");
         }
@@ -60,4 +69,6 @@ internal static class LibrarianAscensionTools
         }
         host.RequestRefreshAfterDataModelBatchChange();
     }
+#endif
+
 }

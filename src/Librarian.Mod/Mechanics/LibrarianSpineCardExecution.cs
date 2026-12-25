@@ -154,6 +154,13 @@ internal static class LibrarianSpineCardExecution
         return true;
     }
 
+    internal static long? MatchingOccurrence(Creature creature, string cardClass)
+    {
+        // A previous copy of the same card can still be settling while a replay is on screen.
+        var cell = Pinned.Value?.Cell ?? Ambient.Value?.ActiveCell;
+        return cell?.Play.Card.GetType().Name == cardClass && TryHandled(creature, out long id) ? id : null;
+    }
+
     private static MethodInfo OriginalOnPlayMethod()
     {
         var method = typeof(CardModel).GetMethod("OnPlay", BindingFlags.Instance | BindingFlags.NonPublic,

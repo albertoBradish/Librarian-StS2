@@ -7,8 +7,8 @@ body:
     id: versions
     attributes:
       label: Versions / 版本
-      description: Game version + branch/build, Librarian, BaseLib, RitsuLib
-      placeholder: 0.107.1 stable; Librarian 1.0.0; BaseLib 3.4.5; RitsuLib 0.6.2 (0.107.1 bundle)
+      description: Game version + branch/build, Librarian, RitsuLib
+      placeholder: 0.111.1 public, Librarian 2.0.0, RitsuLib 0.6.23
     validations:
       required: true
   - type: dropdown

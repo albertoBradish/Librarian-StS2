@@ -14,7 +14,14 @@ internal static class LibrarianBindingVfx
 {
     private static long _next;
     internal static readonly Dictionary<long,LibrarianBindingTetherVfx> Live = [];
-    internal static Action<LibrarianBindingObservation>? Observer;
+    internal static Action<LibrarianBindingObservation>? Observer = null;
+    // Do not cut off a closing animation or release another player's live tether.
+    internal static void PruneDetached()
+    {
+        foreach (var (token, node) in Live.ToArray())
+            if (!GodotObject.IsInstanceValid(node) || !node.IsInsideTree()) Live.Remove(token);
+    }
+
     internal static void Register(LibrarianSession session,Player target,CardModel source)
         => LibrarianOrbVfx.Safely(() =>
         {
@@ -155,11 +162,19 @@ public partial class LibrarianBindingTetherVfx : Node2D
             float length=_state==2?fade:1;
             for(int i=0;i<_path.Length;i++)
             {float t=i/(float)(_path.Length-1)*length;_path[i]=_target*t+new Vector2(0,-Mathf.Sin(t*Mathf.Pi)*12*_unit);}
-            DrawPolyline(_path,new Color(gold,alpha*(_state==1?.45f:.23f)),1.4f*_unit,true);
-            Clasp(_path[^1],4*_unit,gold);
+            float strength=_state==2?.96f:_state==1?.72f:.48f;
+            DrawPolyline(_path,new Color(.27f,.14f,.2f,alpha*strength),4.7f*_unit,true);
+            DrawPolyline(_path,new Color(gold,alpha*strength),2.3f*_unit,true);
+            if(prefs.Particles)
+                for(int i=3;i<_path.Length-1;i+=4)
+                {
+                    var stitch=new Vector2(2,4)*_unit;
+                    DrawLine(_path[i]-stitch,_path[i]+stitch,new Color(gold,alpha*strength),2*_unit,true);
+                }
+            Clasp(_path[^1],10*_unit,gold);
         }
         // Self fallback and reduced motion are stationary local clasps, with no long link.
-        Clasp(Vector2.Zero,(self?6:4)*_unit,gold);
+        Clasp(Vector2.Zero,(self?8:10)*_unit,gold);
     }
     private void Clasp(Vector2 p,float size,Color c)
     {
@@ -168,7 +183,8 @@ public partial class LibrarianBindingTetherVfx : Node2D
             Vector2 centre=p+new Vector2(side*size*.55f,0);
             _page[0]=centre+new Vector2(-size*.48f,-size);_page[1]=centre+new Vector2(size*.48f,-size*.8f);
             _page[2]=centre+new Vector2(size*.48f,size);_page[3]=centre+new Vector2(-size*.48f,size*.8f);
-            DrawColoredPolygon(_page,new Color(c,c.A*.65f));
+            DrawColoredPolygon(_page,new Color(c,c.A*.78f));
+            DrawLine(_page[0],_page[3],new Color(.36f,.23f,.22f,c.A),2*_unit,true);
         }
         DrawLine(p+new Vector2(-size,0),p+new Vector2(size,0),c,1.5f*_unit,true);
     }

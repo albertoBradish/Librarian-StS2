@@ -66,14 +66,17 @@ public partial class LibrarianOrbDisplay : Control
         _session = session;
         _positions = session.Orbs.Positions;
         _remote = !LocalContext.IsMe(session.Player);
+        if (!_remote) LibrarianOrbVfx.Safely(() => LibrarianThermalField.Prime(this));
         _waterShield = new LibrarianWaterShield { Name = "LibrarianWaterShield", Session = session };
         AddChild(_waterShield);
         // The circle is a sibling before native Visuals, while this display remains after it.
         // Both stay on the combat canvas plane; negative Z would fall behind the room.
-        _circle = new LibrarianOrbMagicCircle { Name = "LibrarianRearMagicCircle", ZIndex = 0 };
+        bool sand = session.Player.Creature.CombatState?.Enemies.Any(e =>
+            e.Monster is MegaCrit.Sts2.Core.Models.Monsters.TheInsatiable) == true;
+        _circle = new LibrarianOrbMagicCircle { Name = "LibrarianRearMagicCircle", ZIndex = 0, SandContrast = sand };
         GetParent().AddChild(_circle);
         GetParent().MoveChild(_circle, 0);
-        _needle = new LibrarianOrbMagicCircle { Name = "ForegroundNeedle", IndicatorOnly = true, ZIndex = 0 };
+        _needle = new LibrarianOrbMagicCircle { Name = "ForegroundNeedle", IndicatorOnly = true, ZIndex = 0, SandContrast = sand };
         AddChild(_needle);
         foreach (var kind in Enum.GetValues<OrbKind>())
         {
@@ -135,7 +138,8 @@ public partial class LibrarianOrbDisplay : Control
     {
         var room = NCombatRoom.Instance;
         Visible = _session is not null && room is not null && room.IsVisibleInTree()
-            && !_session.Player.Creature.IsDead;
+            && !_session.Player.Creature.IsDead && GetParent() is MegaCrit.Sts2.Core.Nodes.Combat.NCreature host
+            && host.Visuals.Visible;
         bool interactive = room is not null && ActiveScreenContext.Instance.IsCurrent(room);
         foreach (var v in _visuals.Values)
         {
@@ -148,6 +152,7 @@ public partial class LibrarianOrbDisplay : Control
             _hovered = null; _lastHoverText = null;
         }
         if (_circle is not null) _circle.Visible = Visible && LibrarianPreferences050.Current.MagicCircle;
+        if (_needle is not null) _needle.Visible = LibrarianPreferences050.Current.MagicCircle;
         if (_circle is not null)
             _circle.OverlimitActive = Visible && _session is not null
                 && _session.Player.Creature.GetPower<Librarian.LibrarianCode.Powers.Implemented.OverlimitFormPower>() is not null
@@ -337,6 +342,11 @@ public partial class LibrarianOrbDisplay : Control
         _circle?.PulseGold();
         StartFeedback(v, "", new Color("f5d897"));
     }
+
+    internal Vector2? GetOrbAnchor(OrbKind kind)
+        => IsVisibleInTree() && _visuals.TryGetValue(kind, out var visual)
+            ? visual.Root.GetGlobalTransform() * (visual.Root.Size / 2)
+            : null;
 
     private static void StartFeedback(OrbVisual v, string text, Color color, bool lockNumber = false)
     {

@@ -32,6 +32,7 @@ public sealed class Calibrate() : Librarian.LibrarianCode.Cards.OrbUtility.OrbUt
         {
             var drawn = (await CardPileCmd.Draw(ctx, count, Owner)).ToArray();
             foreach (var card in drawn) card.EnergyCost.AddThisTurn(-x);
+            if (drawn.Length > 0) LibrarianCardVisualRemaster.PagesMoved(Owner, Owner, nameof(Calibrate));
         }
     }
     protected override void OnUpgrade() => DynamicVars["Extra"].UpgradeValueBy(1m);
@@ -101,6 +102,7 @@ public sealed class Transcribe() : LibrarianCard(1, CardType.Skill, CardRarity.R
          MegaCrit.Sts2.Core.HoverTips.HoverTipFactory.FromKeyword(CardKeyword.Exhaust)];
     protected override bool IsPlayable => IsMutable && Owner is { } player
         && LibrarianCrossCharacter040.LastPlayed(player) is not null;
+    protected override bool ShouldGlowGoldInternal => IsPlayable;
     protected override void AddExtraArgsToDescription(LocString description)
     {
         base.AddExtraArgsToDescription(description);
@@ -117,7 +119,8 @@ public sealed class Transcribe() : LibrarianCard(1, CardType.Skill, CardRarity.R
         var bottomCopy = CopyUnenchantedBody(snapshot);
         bottomCopy.AddKeyword(CardKeyword.Ethereal);
         bottomCopy.AddKeyword(CardKeyword.Exhaust);
-        await CardPileCmd.AddGeneratedCardToCombat(handCopy, PileType.Hand, Owner);
+        var handResult = await CardPileCmd.AddGeneratedCardToCombat(handCopy, PileType.Hand, Owner);
+        if (handResult.success) LibrarianCardVisualRemaster.PagesMoved(Owner, Owner, nameof(Transcribe));
         CardCmd.PreviewCardPileAdd(await CardPileCmd.AddGeneratedCardToCombat(bottomCopy, PileType.Draw, Owner, CardPilePosition.Bottom), 2.2f);
     }
 

@@ -17,7 +17,7 @@ public sealed class CropRotation() : OrbAdvancedCard(1, CardType.Skill, CardRari
     protected override async Task OnPlay(PlayerChoiceContext context, CardPlay play)
     {
         var power = await PowerCmd.Apply<Librarian.LibrarianCode.Powers.Implemented.CropRotationPower>(
-            context, Owner.Creature, Amount("Turns"), Owner.Creature, this);
+            context, Owner.Creature, 1m, Owner.Creature, this);
         power?.Schedule(Session, Amount("Turns"));
     }
     protected override void OnUpgrade() => DynamicVars["Turns"].UpgradeValueBy(1m);

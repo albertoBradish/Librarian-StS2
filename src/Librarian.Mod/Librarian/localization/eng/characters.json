@@ -1,7 +1,7 @@
 {
   "LIBRARIAN-LIBRARIAN_CHARACTER.title": "The Librarian",
   "LIBRARIAN-LIBRARIAN_CHARACTER.titleObject": "the Librarian",
-  "LIBRARIAN-LIBRARIAN_CHARACTER.description": "An ancient soul cursed to sleep through the Blight with the Architect. Wields scattered scrolls to seek the Spire's truth.",
+  "LIBRARIAN-LIBRARIAN_CHARACTER.description": "A cursed Ancient with no memory of its past. It wields scattered spell scrolls, driven by hatred for the Architect.",
   "LIBRARIAN-LIBRARIAN_CHARACTER.pronounObject": "them",
   "LIBRARIAN-LIBRARIAN_CHARACTER.pronounSubject": "they",
   "LIBRARIAN-LIBRARIAN_CHARACTER.pronounPossessive": "theirs",
@@ -13,5 +13,5 @@
   "LIBRARIAN-LIBRARIAN_CHARACTER.goldMonologue": "Enough for a few more books.",
   "LIBRARIAN-LIBRARIAN_CHARACTER.cardsModifierTitle": "Librarian Cards",
   "LIBRARIAN-LIBRARIAN_CHARACTER.cardsModifierDescription": "Librarian cards now appear in rewards and shops.",
-  "LIBRARIAN-LIBRARIAN_CHARACTER.bestiaryQuote": "Another encounter for the archives."
+  "LIBRARIAN-LIBRARIAN_CHARACTER.bestiaryQuote": "File this page in the collection."
 }

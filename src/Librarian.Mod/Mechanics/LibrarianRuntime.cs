@@ -5,6 +5,7 @@ using Librarian.Core;
 using Librarian.LibrarianCode;
 using Librarian.LibrarianCode.Character;
 using Librarian.LibrarianCode.Integration;
+using Librarian.LibrarianCode.Powers.Implemented;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -40,13 +41,50 @@ public sealed class LibrarianSession(Player player)
     public CardModel? LastPlayedSnapshot { get; internal set; }
     public Creature? LastAttackedEnemy { get; internal set; }
     internal Dictionary<CardPlay, CardModel> PendingPlaySnapshots { get; } = new();
-    internal List<(long Turn, Func<PlayerChoiceContext, Task> Action)> StartTasks { get; } = [];
+    internal List<(long Turn, Func<PlayerChoiceContext, Task> Action, PowerModel? Power)> StartTasks { get; } = [];
     internal List<Func<PlayerChoiceContext, Task>> EndTasks { get; } = [];
     internal List<Action<EndTurnBlockProjection>?> EndTaskPreviews { get; } = [];
     internal Queue<Func<PlayerChoiceContext, Task>> AfterHandCleanup { get; } = new();
     internal HashSet<CardModel> EndTurnHandCards { get; } = [];
     internal LibrarianBottomPlay041.EndTurnBottomSnapshot? EndTurnBottomSnapshot { get; set; }
-    public void QueueNextTurn(Func<PlayerChoiceContext, Task> action) => StartTasks.Add((Orbs.OwnerTurn + 1, action));
+    public void QueueNextTurn(Func<PlayerChoiceContext, Task> action) => QueueNextTurn(null, action);
+    internal void QueueNextTurn(PowerModel? power, Func<PlayerChoiceContext, Task> action)
+        => StartTasks.Add((Orbs.OwnerTurn + 1, action, power));
+
+    internal async Task RunStartTasks(PowerModel? power, PlayerChoiceContext context)
+    {
+        bool Due((long Turn, Func<PlayerChoiceContext, Task> Action, PowerModel? Power) task)
+            => task.Turn <= Orbs.OwnerTurn && ReferenceEquals(task.Power, power);
+        var due = StartTasks.Where(Due).ToArray();
+        StartTasks.RemoveAll(Due);
+        foreach (var task in due)
+            if (!CombatManager.Instance.IsOverOrEnding && !Player.Creature.IsDead)
+                await task.Action(context);
+    }
+
+    // A native hook can pause for a hand selection. Later hooks may be visited
+    // while it is paused. They must neither block the native flush nor settle
+    // this player's orbs before the selected card and remaining layers finish.
+    private readonly Queue<Func<PlayerChoiceContext, Task>> _pendingTurnSteps = new();
+
+    internal async Task RunTurnStep(PlayerChoiceContext context, Func<PlayerChoiceContext, Task> action)
+    {
+        _pendingTurnSteps.Enqueue(action);
+        if (ResolvingEndTurn) return;
+        ResolvingEndTurn = true;
+        try
+        {
+            Waves.BeginEndTurnPhase(Orbs.OwnerTurn);
+            while (_pendingTurnSteps.TryDequeue(out var step))
+                await step(context);
+        }
+        finally
+        {
+            _pendingTurnSteps.Clear();
+            ResolvingEndTurn = false;
+        }
+    }
+
     public void QueueEndTurn(Func<PlayerChoiceContext, Task> action, Action<EndTurnBlockProjection>? preview = null)
     {
         EndTasks.Add(action);
@@ -82,7 +120,7 @@ public interface IOrbSettlementListener
         SettlementRequest request, OrbKind? growthHigherTarget);
 }
 
-/// <summary>Runs after tidal expiry and delayed cards, before the settlement task list freezes.</summary>
+/// <summary>Powers run at their native position. Relics run before the orb settlement list freezes.</summary>
 public interface IOrbEndTurnListener
 {
     Task BeforeOrbSettlements(LibrarianSession session, PlayerChoiceContext context);
@@ -104,6 +142,9 @@ public interface IOrbEndTurnRuleProvider
 public sealed class LibrarianRuntime : ILibrarianMechanics
 {
     private static readonly ConditionalWeakTable<PlayerCombatState, LibrarianSession> Sessions = new();
+    // An off-class Charged Strike can be acquired after an attack. Until that
+    // player actually needs our mechanics, keep only that combat's last target.
+    private static readonly ConditionalWeakTable<PlayerCombatState, Creature> EarlyTargets = new();
     public static LibrarianRuntime Instance { get; } = new();
     public static event Func<LibrarianSession, PlayerChoiceContext, OrbEvent, Task>? OrbChanged;
     internal static Creature? NativeTideGainOwner;
@@ -122,6 +163,11 @@ public sealed class LibrarianRuntime : ILibrarianMechanics
         var session = Sessions.GetValue(combat, _ =>
         {
             var created = new LibrarianSession(player);
+            if (EarlyTargets.TryGetValue(combat, out var last))
+            {
+                created.LastAttackedEnemy = last;
+                EarlyTargets.Remove(combat);
+            }
             // A teammate can first acquire Waves halfway through a fight with ordinary Block.
             if (player.Creature.Block > 0)
                 created.Orbs.BlockLedger.RecordOrdinaryGain(player.Creature.Block, created.Orbs.OwnerTurn);
@@ -129,6 +175,15 @@ public sealed class LibrarianRuntime : ILibrarianMechanics
         });
         session.SyncTurn();
         return session;
+    }
+
+    internal static void RecordAttackTarget(Player player, Creature target)
+    {
+        if (player.PlayerCombatState is not { } combat) return;
+        if (For(player.Creature) is { } session)
+            session.LastAttackedEnemy = target;
+        else
+            EarlyTargets.AddOrUpdate(combat, target);
     }
 
     /// <summary>Preview/UI lookup: no allocation, turn changes, events or randomness.</summary>
@@ -147,13 +202,17 @@ public sealed class LibrarianRuntime : ILibrarianMechanics
     {
         var session = Get(player);
         var kind = element switch { LibrarianElement.Fire => OrbKind.Fire, LibrarianElement.Water => OrbKind.Tide, _ => OrbKind.Growth };
-        await Dispatch(session, choiceContext, session.Orbs.Gain(kind, checked((int)decimal.Floor(amount)), new(source.Id.ToString())));
+        await Dispatch(session, choiceContext, session.Orbs.Gain(kind, checked((int)decimal.Floor(Math.Min(amount, OrbCombatState.MaxOrbValue))), new(source.Id.ToString())));
     }
 
-    public static async Task Dispatch(LibrarianSession session, PlayerChoiceContext context, OrbOperationResult operation)
+    public static Task Dispatch(LibrarianSession session, PlayerChoiceContext context, OrbOperationResult operation)
+        => DispatchWithDonors(session, context, operation, 0);
+
+    internal static async Task DispatchWithDonors(LibrarianSession session, PlayerChoiceContext context, OrbOperationResult operation, int visualDonors)
     {
         LibrarianOrbAudio.OnOperation(session, operation);
         LibrarianCardVfx050.OrbChanged(session, operation);
+        LibrarianCardVisualRemaster.OrbOperation(session, operation, visualDonors);
         foreach (var change in operation.Events)
         {
             if (change.Kind == OrbEventKind.Lost && change.Orb == OrbKind.Fire)
@@ -172,7 +231,39 @@ public sealed class LibrarianRuntime : ILibrarianMechanics
     }
 
     public static Task DrawOrDeferAsync(LibrarianSession session, PlayerChoiceContext context, int count)
-        => session.AfterCleanupOrNow(context, async ctx => { await CardPileCmd.Draw(ctx, count, session.Player); });
+        => DrawCardOrDefer(session, context, count, null);
+
+    internal static Task DrawCardOrDefer(LibrarianSession session, PlayerChoiceContext context, int count, string? source)
+        => session.AfterCleanupOrNow(context, async ctx =>
+        {
+            var cards = await CardPileCmd.Draw(ctx, count, session.Player);
+            if (source is not null && cards.Any())
+                LibrarianCardVisualRemaster.PagesMoved(session.Player, session.Player, source);
+        });
+
+    internal static Task GainWaves(LibrarianSession session, PlayerChoiceContext context, int amount,
+        CardModel? source = null, bool scheduled = false)
+        => GainWavesFrom(session, context, amount, source, scheduled, null);
+
+    internal static async Task GainWavesFrom(LibrarianSession session, PlayerChoiceContext context, int amount,
+        CardModel? source, bool scheduled, string? powerSource)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(amount);
+        var creature = session.Player.Creature;
+        if (amount == 0 || creature.GetPower<EndlessTidePower>() is not null) return;
+
+        int before = session.Waves.Amount;
+        if (creature.GetPower<RidgeWardPower>() is { } ridgeWard)
+            await ridgeWard.ReplaceWaves(context, amount, source);
+        else if (scheduled)
+            session.Waves.AddScheduledEndTurnGain(session.Orbs.OwnerTurn, amount);
+        else
+            session.Waves.Add(amount);
+
+        if (session.Waves.Amount > before)
+            LibrarianCardVisualRemaster.WavesGained(session.Player, powerSource ?? source?.GetType().Name, source, amount);
+        VerifyBlock(session);
+    }
 
     /// <summary>Marks only a card created during end-turn resolution for the native flush path.</summary>
     internal static void MarkEndTurnHandCard(CardModel card)
@@ -240,6 +331,7 @@ public sealed class LibrarianRuntime : ILibrarianMechanics
                 if (CombatManager.Instance.IsOverOrEnding || player.Creature.IsDead || player.Creature.CombatState is null || !enemy.IsHittable) return;
                 using (LibrarianFireKillVfx.Observe(session, enemy, request.Value))
                     await CreatureCmd.Damage(context, enemy, request.EffectAmount(), ValueProp.Unpowered, player.Creature);
+                if (request.EffectAmount() > 0) LibrarianCardVisualRemaster.Settlement(session, request);
                 break;
             case OrbKind.Tide:
                 if (session.OwnTurnOpen)
@@ -254,7 +346,8 @@ public sealed class LibrarianRuntime : ILibrarianMechanics
                 session.Waves.TryRecordEndTurnTideContribution(session.Orbs.OwnerTurn, tideAmount);
                 // Tide pays its Block before it creates the next Waves amount.
                 await GainTidalBlock(session, tideAmount);
-                session.Waves.Add(tideAmount);
+                await GainWaves(session, context, tideAmount);
+                if (tideAmount > 0) LibrarianCardVisualRemaster.Settlement(session, request);
                 break;
             case OrbKind.Growth:
                 if (session.Orbs.LowestOther(OrbKind.Growth) is { } kind)
@@ -262,7 +355,9 @@ public sealed class LibrarianRuntime : ILibrarianMechanics
                     LibrarianOrbAudio.OnSettlement(session, request);
                     await LibrarianOrbVfx.Travel(session, OrbKind.Growth, receivingOrb: kind);
                     if (CombatManager.Instance.IsOverOrEnding || player.Creature.IsDead || player.Creature.CombatState is null) return;
-                    await Dispatch(session, context, session.Orbs.Strengthen(kind, request.EffectAmount(), OrbScope.All, new(request.Source)));
+                    var transfer = session.Orbs.Strengthen(kind, request.EffectAmount(), OrbScope.All, new(request.Source));
+                    await Dispatch(session, context, transfer);
+                    if (transfer.ActualAmount > 0) LibrarianCardVisualRemaster.Settlement(session, request);
                 }
                 break;
         }
@@ -378,7 +473,6 @@ public sealed class LibrarianCombatHooks : SingletonModel
             if (LibrarianRuntime.For(creature) is { } session)
             {
                 session.SyncTurn();
-                session.Waves.Retained = creature.GetPower<Librarian.LibrarianCode.Powers.Implemented.RidgeWardPower>() is not null;
                 session.Waves.RetentionFloor = creature.GetPower<Librarian.LibrarianCode.Powers.Implemented.UnretreatingTidePower>()?.Amount ?? 0;
                 session.Waves.StartTurn(session.Orbs.OwnerTurn);
                 LibrarianRuntime.VerifyBlock(session);
@@ -391,10 +485,9 @@ public sealed class LibrarianCombatHooks : SingletonModel
     public override async Task BeforeHandDraw(Player player, PlayerChoiceContext choiceContext, ICombatState combatState)
     {
         if (LibrarianRuntime.For(player.Creature) is not { } session) return;
-        var due = session.StartTasks.Where(task => task.Turn <= session.Orbs.OwnerTurn).ToArray();
-        session.StartTasks.RemoveAll(task => task.Turn <= session.Orbs.OwnerTurn);
-        foreach (var task in due)
-            if (!CombatManager.Instance.IsOverOrEnding && !player.Creature.IsDead) await task.Action(choiceContext);
+        // A removed power no longer receives its hook. Discard its stale callbacks.
+        session.StartTasks.RemoveAll(t => t.Power is { } p && !player.Creature.Powers.Contains(p));
+        await session.RunStartTasks(null, choiceContext);
     }
 
     public override Task AfterAttack(PlayerChoiceContext context, MegaCrit.Sts2.Core.Commands.Builders.AttackCommand command)
@@ -404,7 +497,19 @@ public sealed class LibrarianCombatHooks : SingletonModel
         {
             var last = command.Results.SelectMany(hit => hit).Select(result => result.Receiver)
                 .LastOrDefault(target => target.Side != attacker.Side);
-            if (last is not null) LibrarianRuntime.Get(player).LastAttackedEnemy = last;
+            if (last is not null) LibrarianRuntime.RecordAttackTarget(player, last);
+        }
+        return Task.CompletedTask;
+    }
+
+    public override Task BeforeSideTurnEndEarly(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
+    {
+        foreach (var creature in participants)
+        {
+            if (LibrarianRuntime.For(creature) is not { } session) continue;
+            // Freeze only entry eligibility. Native hooks below still run left to right.
+            if (creature.GetPower<FuelTheFirePower>() is { } fuel) fuel.SnapshotEndTurnLayers();
+            else session.EndTurnBottomSnapshot = LibrarianBottomPlay041.CaptureEndTurnSnapshot(session.Player, 0);
         }
         return Task.CompletedTask;
     }
@@ -413,77 +518,72 @@ public sealed class LibrarianCombatHooks : SingletonModel
     {
         foreach (var creature in participants.ToArray())
         {
-            var session = LibrarianRuntime.For(creature);
-            if (session is null) continue;
-            var rules = creature.Powers.OfType<IOrbEndTurnRuleProvider>().ToArray();
-            session.EndTurnRules = new(OrbScope.All,
-                rules.Any(rule => rule.PreserveActivation), !rules.Any(rule => rule.SettleAllActivated), rules.Any(rule => rule.PreserveBackgroundActivation));
-            // This is intentionally before the first await: Mainstem is checked
-            // once and Fuel layers are frozen at the phase boundary.
-            int fuelLayers = creature.GetPower<Librarian.LibrarianCode.Powers.Implemented.FuelTheFirePower>()?.Amount ?? 0;
-            session.EndTurnBottomSnapshot = LibrarianBottomPlay041.CaptureEndTurnSnapshot(session.Player, fuelLayers);
-            session.ResolvingEndTurn = true;
-            session.Waves.BeginEndTurnPhase(session.Orbs.OwnerTurn);
-            try
-            {
-            await session.Orbs.ResolveEndTurnAsync(session.EndTurnRules,
-                request => LibrarianRuntime.Settle(session, choiceContext, request),
-                result => new ValueTask(LibrarianRuntime.Dispatch(session, choiceContext, result)),
-                async expired =>
-                {
-                    var previous = LibrarianRuntime.BlockReconciliationOwner;
-                    LibrarianRuntime.BlockReconciliationOwner = creature;
-                    try { creature.LoseBlockInternal(checked((int)expired.TotalRemoved)); }
-                    finally { LibrarianRuntime.BlockReconciliationOwner = previous; }
-                    LibrarianRuntime.VerifyBlock(session);
-                    if (expired.TotalRemoved > 0)
-                    {
-                        LibrarianOrbPanel.ShowTideChange(session, expired.TotalRemoved, expired: true);
-                        await Cmd.CustomScaledWait(0.25f, 0.45f);
-                    }
-                }, delayedAsync: async () =>
-                {
-                    if (session.EndTurnBottomSnapshot is { } bottomSnapshot)
-                    {
-                        await LibrarianBottomPlay041.ResolveEndTurnBottomStageAsync(choiceContext, session.Player, bottomSnapshot);
-                        session.EndTurnBottomSnapshot = null;
-                    }
-                    var pending = session.EndTasks.ToArray();
-                    session.EndTasks.Clear();
-                    session.EndTaskPreviews.Clear();
-                    foreach (var task in pending)
-                        if (!CombatManager.Instance.IsOverOrEnding && !creature.IsDead) await task(choiceContext);
-                    foreach (var listener in creature.Powers.OfType<IOrbEndTurnListener>().ToArray())
-                        if (!CombatManager.Instance.IsOverOrEnding && !creature.IsDead)
-                            await listener.BeforeOrbSettlements(session, choiceContext);
-                    foreach (var listener in session.Player.Relics.Where(r => !r.IsMelted).OfType<IOrbEndTurnListener>().ToArray())
-                        if (!CombatManager.Instance.IsOverOrEnding && !creature.IsDead)
-                            await listener.BeforeOrbSettlements(session, choiceContext);
-                }, random: new LibrarianRuntime.GameOrbRandom(session.Player), canSettle: () => !CombatManager.Instance.IsOverOrEnding && !creature.IsDead);
-            foreach (var listener in creature.Powers.OfType<IOrbAfterEndTurnListener>().ToArray())
-                if (!CombatManager.Instance.IsOverOrEnding && !creature.IsDead)
-                    await listener.AfterOrbSettlements(session, choiceContext);
-            // Decide only after delayed, natural and extra settlements have all completed.
-            if (!CombatManager.Instance.IsOverOrEnding && !creature.IsDead)
-            {
-                session.Waves.Retained = creature.GetPower<Librarian.LibrarianCode.Powers.Implemented.RidgeWardPower>() is not null;
-                session.Waves.RetentionFloor = creature.GetPower<Librarian.LibrarianCode.Powers.Implemented.UnretreatingTidePower>()?.Amount ?? 0;
-                var cooldown = creature.GetPower<Librarian.LibrarianCode.Powers.Implemented.CooldownPower>();
-                bool preserveWave = cooldown is not null && session.Waves.Amount > 0;
-                int wavePayout = session.Waves.TakeEndTurnAmount(session.Orbs.OwnerTurn,
-                    false,
-                    preventDecay: preserveWave);
-                if (preserveWave) await PowerCmd.ModifyAmount(choiceContext, cooldown!, -1, creature, null);
-                decimal blockBeforeWave = creature.Block;
-                await LibrarianRuntime.GainTidalBlock(session, wavePayout);
-                if (wavePayout > 0 && creature.Block > blockBeforeWave)
-                    LibrarianCardVfx050.Emit(creature, new(SpellElement050.Water, SpellShape050.Ripple), "impact", "WavePayout", session.Player, 50);
-                LibrarianRuntime.VerifyBlock(session);
-            }
-            }
-            finally { session.ResolvingEndTurn = false; }
-            LibrarianOrbPanel.Refresh(session);
+            if (LibrarianRuntime.For(creature) is not { } session) continue;
+            await session.RunTurnStep(choiceContext, ctx => FinishTurn(session, ctx));
         }
+    }
+
+    private static async Task FinishTurn(LibrarianSession session, PlayerChoiceContext choiceContext)
+    {
+        var creature = session.Player.Creature;
+        var rules = creature.Powers.OfType<IOrbEndTurnRuleProvider>().ToArray();
+        session.EndTurnRules = new(OrbScope.All,
+            rules.Any(rule => rule.PreserveActivation), !rules.Any(rule => rule.SettleAllActivated), rules.Any(rule => rule.PreserveBackgroundActivation));
+        await session.Orbs.ResolveEndTurnAsync(session.EndTurnRules,
+            request => LibrarianRuntime.Settle(session, choiceContext, request),
+            result => new ValueTask(LibrarianRuntime.Dispatch(session, choiceContext, result)),
+            async expired =>
+            {
+                var previous = LibrarianRuntime.BlockReconciliationOwner;
+                LibrarianRuntime.BlockReconciliationOwner = creature;
+                try { creature.LoseBlockInternal(checked((int)expired.TotalRemoved)); }
+                finally { LibrarianRuntime.BlockReconciliationOwner = previous; }
+                LibrarianRuntime.VerifyBlock(session);
+                if (expired.TotalRemoved > 0)
+                {
+                    LibrarianOrbPanel.ShowTideChange(session, expired.TotalRemoved, expired: true);
+                    await Cmd.CustomScaledWait(0.25f, 0.45f);
+                }
+            }, delayedAsync: async () =>
+            {
+                if (session.EndTurnBottomSnapshot is { } bottomSnapshot)
+                {
+                    await LibrarianBottomPlay041.ResolveEndTurnBottomStageAsync(choiceContext, session.Player, bottomSnapshot with { FuelLayers = 0 });
+                    session.EndTurnBottomSnapshot = null;
+                }
+                var pending = session.EndTasks.ToArray();
+                session.EndTasks.Clear();
+                session.EndTaskPreviews.Clear();
+                foreach (var task in pending)
+                    if (!CombatManager.Instance.IsOverOrEnding && !creature.IsDead) await task(choiceContext);
+                foreach (var listener in creature.Powers.OfType<IOrbEndTurnListener>()
+                    .Where(p => p is not SedimentationPower and not LifeSymphonyPendingPower).ToArray())
+                    if (!CombatManager.Instance.IsOverOrEnding && !creature.IsDead)
+                        await listener.BeforeOrbSettlements(session, choiceContext);
+                foreach (var listener in session.Player.Relics.Where(r => !r.IsMelted).OfType<IOrbEndTurnListener>().ToArray())
+                    if (!CombatManager.Instance.IsOverOrEnding && !creature.IsDead)
+                        await listener.BeforeOrbSettlements(session, choiceContext);
+            }, random: new LibrarianRuntime.GameOrbRandom(session.Player), canSettle: () => !CombatManager.Instance.IsOverOrEnding && !creature.IsDead);
+        foreach (var listener in creature.Powers.OfType<IOrbAfterEndTurnListener>().ToArray())
+            if (!CombatManager.Instance.IsOverOrEnding && !creature.IsDead)
+                await listener.AfterOrbSettlements(session, choiceContext);
+        // Decide only after delayed, natural and extra settlements have all completed.
+        if (!CombatManager.Instance.IsOverOrEnding && !creature.IsDead)
+        {
+            session.Waves.RetentionFloor = creature.GetPower<Librarian.LibrarianCode.Powers.Implemented.UnretreatingTidePower>()?.Amount ?? 0;
+            var cooldown = creature.GetPower<Librarian.LibrarianCode.Powers.Implemented.CooldownPower>();
+            bool preserveWave = cooldown is not null && session.Waves.Amount > 0;
+            int wavePayout = session.Waves.TakeEndTurnAmount(session.Orbs.OwnerTurn,
+                false,
+                preventDecay: preserveWave);
+            if (preserveWave) await PowerCmd.ModifyAmount(choiceContext, cooldown!, -1, creature, null);
+            decimal blockBeforeWave = creature.Block;
+            await LibrarianRuntime.GainTidalBlock(session, wavePayout);
+            if (wavePayout > 0 && creature.Block > blockBeforeWave)
+                LibrarianCardVfx050.Emit(creature, new(SpellElement050.Water, SpellShape050.Ripple), "impact", "WavePayout", session.Player, 50);
+            LibrarianRuntime.VerifyBlock(session);
+        }
+        LibrarianOrbPanel.Refresh(session);
     }
 
     public override async Task AfterSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
@@ -513,9 +613,10 @@ public sealed class LibrarianCombatHooks : SingletonModel
                     {
                         if (!CombatManager.Instance.IsOverOrEnding && owner.Creature.IsAlive && target.Creature.IsAlive
                             && target.Creature.CombatState == owner.Creature.CombatState)
-                            actualGranted = await CreatureCmd.GainBlock(owner.Creature, target.Creature.Block, ValueProp.Unpowered, null);
+                            actualGranted = await LibrarianGuardVfx.GrantPassive(owner, owner.Creature, target.Creature.Block, "MultiplayerPlaceholderB");
                     }
                     finally { LibrarianBindingVfx.CompletePayout(visualToken, actualGranted); }
+                    if (actualGranted > 0) LibrarianCardVisualRemaster.React(owner, "MultiplayerPlaceholderB");
                 }
                 session.OwnTurnOpen = false;
             }
@@ -525,11 +626,19 @@ public sealed class LibrarianCombatHooks : SingletonModel
 [HarmonyPatch(typeof(Creature), nameof(Creature.GainBlockInternal))]
 internal static class RecordBlockGain
 {
-    [HarmonyPrefix] private static void Prefix(Creature __instance, out int __state) => __state = __instance.Block;
-    [HarmonyPostfix] private static void Postfix(Creature __instance, int __state)
+    // Seed a first session from the pre-change Block. Anchor may resolve before
+    // the first player turn, when no other hook has touched this player's orbs.
+    internal static (int Before, LibrarianSession? Session) Capture(Creature creature) =>
+        (creature.Block, ReferenceEquals(creature, LibrarianRuntime.BlockReconciliationOwner)
+            ? null : LibrarianRuntime.For(creature));
+
+    [HarmonyPrefix] private static void Prefix(Creature __instance, out (int Before, LibrarianSession? Session) __state)
+        => __state = Capture(__instance);
+    [HarmonyPostfix] private static void Postfix(Creature __instance, (int Before, LibrarianSession? Session) __state)
     {
-        if (ReferenceEquals(__instance, LibrarianRuntime.BlockReconciliationOwner) || LibrarianRuntime.For(__instance) is not { } session) return;
-        int actual = __instance.Block - __state;
+        int actual = __instance.Block - __state.Before;
+        LibrarianGuardVfx.RecordDelta(__instance, actual);
+        if (__state.Session is not { } session) return;
         if (ReferenceEquals(__instance, LibrarianRuntime.NativeTideGainOwner)) session.Orbs.BlockLedger.RecordTideGain(actual, session.Orbs.OwnerTurn, expireAtNextEnd: false);
         else session.Orbs.BlockLedger.RecordOrdinaryGain(actual, session.Orbs.OwnerTurn);
         LibrarianRuntime.VerifyBlock(session);
@@ -544,11 +653,12 @@ internal static class RecordBlockLoss
         yield return AccessTools.Method(typeof(Creature), nameof(Creature.DamageBlockInternal));
         yield return AccessTools.Method(typeof(Creature), nameof(Creature.LoseBlockInternal));
     }
-    [HarmonyPrefix] private static void Prefix(Creature __instance, out int __state) => __state = __instance.Block;
-    [HarmonyPostfix] private static void Postfix(Creature __instance, int __state)
+    [HarmonyPrefix] private static void Prefix(Creature __instance, out (int Before, LibrarianSession? Session) __state)
+        => __state = RecordBlockGain.Capture(__instance);
+    [HarmonyPostfix] private static void Postfix(Creature __instance, (int Before, LibrarianSession? Session) __state)
     {
-        if (ReferenceEquals(__instance, LibrarianRuntime.BlockReconciliationOwner) || LibrarianRuntime.For(__instance) is not { } session) return;
-        session.Orbs.BlockLedger.Consume(Math.Max(0, __state - __instance.Block));
+        if (__state.Session is not { } session) return;
+        session.Orbs.BlockLedger.Consume(Math.Max(0, __state.Before - __instance.Block));
         LibrarianRuntime.VerifyBlock(session);
     }
 }

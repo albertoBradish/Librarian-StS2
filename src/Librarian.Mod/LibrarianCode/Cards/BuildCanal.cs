@@ -15,8 +15,7 @@ public sealed class BuildCanal() : OrbUtilityCard(1, CardType.Skill, CardRarity.
     protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Waves", 4m), new EnergyVar(2)];
     protected override async Task OnPlay(PlayerChoiceContext context, CardPlay play)
     {
-        Session.Waves.Add(Amount("Waves"));
-        LibrarianRuntime.VerifyBlock(Session);
+        await LibrarianRuntime.GainWaves(Session, context, Amount("Waves"), this);
         await PlayerCmd.GainEnergy(Amount("Energy"), Owner);
     }
     protected override void OnUpgrade() => EnergyCost.UpgradeBy(-1);

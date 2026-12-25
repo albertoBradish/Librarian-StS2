@@ -274,8 +274,10 @@ public partial class LibrarianOnboardingScheduler : Node
     private double _wait = .35;
     internal static void Schedule(NCharacterSelectScreen screen)
     {
+#if !LIBRARIAN_WORKSHOP
         if (System.Environment.GetEnvironmentVariable("LIBRARIAN_SELECTION_REVIEW") == "1"
             || System.Environment.GetEnvironmentVariable("LIBRARIAN_SPINE_NATIVE_PROBE") == "1") return;
+#endif
         if (screen.GetNodeOrNull<LibrarianOnboardingScheduler>("LibrarianOnboardingScheduler") is null)
             screen.AddChild(new LibrarianOnboardingScheduler { Name = "LibrarianOnboardingScheduler" });
     }
@@ -291,7 +293,8 @@ public partial class LibrarianOnboardingScheduler : Node
         try
         {
             var stats = SaveManager.Instance.Progress.GetStatsForCharacter(ModelDb.Character<LibrarianCharacter>().Id);
-            if (LibrarianOnboarding.NeedsTutorial(stats?.TotalWins ?? 0, stats?.TotalLosses ?? 0,
+            var (wins, losses) = LibrarianGameApi.CompletedRuns(stats);
+            if (LibrarianOnboarding.NeedsTutorial(wins, losses,
                 LibrarianOnboarding.Has(LibrarianOnboarding.Decision), stats?.Playtime ?? 0)
                 && screen.Lobby.NetService.Type == MegaCrit.Sts2.Core.Multiplayer.Game.NetGameType.Singleplayer)
             {
@@ -307,7 +310,7 @@ public partial class LibrarianOnboardingScheduler : Node
                     }
                 });
             }
-            else if (LibrarianOnboarding.NeedsCompact(stats?.TotalWins ?? 0, LibrarianOnboarding.Has(LibrarianOnboarding.CompactDecision)))
+            else if (LibrarianOnboarding.NeedsCompact(wins, LibrarianOnboarding.Has(LibrarianOnboarding.CompactDecision)))
                 LibrarianOnboarding.Show(LibrarianTutorialMode.CompactOffer, answer =>
                 {
                     LibrarianPreferences050.Current.CompactHoverTips = answer;

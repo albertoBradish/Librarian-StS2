@@ -15,7 +15,9 @@ public sealed class CirculationNotes() : LibrarianCard(1, CardType.Skill, CardRa
         var target = play.Target;
         if (target is null || target == Owner.Creature || !target.IsAlive || target.Player is not { } ally
             || target.Side != Owner.Creature.Side || target.CombatState != Owner.Creature.CombatState) return;
-        await CardPileCmd.Draw(context, DynamicVars.Cards.IntValue, Owner);
+        int drawn = (await CardPileCmd.Draw(context, DynamicVars.Cards.IntValue, Owner)).Count();
+        if (drawn > 0)
+            Librarian.Mechanics.LibrarianCardVisualRemaster.PagesMoved(Owner, Owner, nameof(CirculationNotes), drawn);
         if (target.IsAlive && target.CombatState == Owner.Creature.CombatState)
             await LibrarianGameApi.DrawAlly(context, DynamicVars["AllyCards"].IntValue, ally, this);
     }

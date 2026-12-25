@@ -2,6 +2,7 @@ using Godot;
 using Librarian.Core;
 using Librarian.LibrarianCode.Cards;
 using Librarian.LibrarianCode.Character;
+using Librarian.LibrarianCode.Powers.Implemented;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
@@ -63,11 +64,13 @@ internal static class LibrarianCardVfx050
     internal static bool TryProfile(CardModel card, out SpellProfile050 profile)
     {
         profile = null!;
-        return card is ILibrarianCard && Profiles.TryGetValue(card.GetType().Name, out profile);
+        if (card is not ILibrarianCard || !Profiles.TryGetValue(card.GetType().Name, out var found)) return false;
+        profile = found;
+        return true;
     }
     internal static Color Tint(SpellElement050 e) => new(e switch
     { SpellElement050.Fire => "efa05e", SpellElement050.Water => "7bd6eb", SpellElement050.Leaf => "a3ce77", SpellElement050.Prismatic => "d1b7ed", _ => "ead4a4" });
-    internal static Action<string, Creature, string>? Observer;
+    internal static Action<string, Creature, string>? Observer = null;
     internal static int Active { get; private set; }
     internal static int Peak { get; private set; }
     internal static int Dropped { get; private set; }
@@ -86,28 +89,30 @@ internal static class LibrarianCardVfx050
         => Enabled(owner,orb) && CombatManager.Instance.IsInProgress && !CombatManager.Instance.IsOverOrEnding;
     internal static void Cast(CardPlay play)
     {
+        if (play.Card.GetType().Name == "WearyIncantation") LibrarianAttackRelease.Observe();
         // Owned Spine hands now emit only from their current post-world sockets and release cue.
         // Suppressed/Instant/reduced gestures do not revive the old fixed Hitbox offset.
-        if (LibrarianSpineCastVfx.OwnsCast(play)) return;
+        if (play.Card is LibrarianDefend || LibrarianCardVisualRemaster.Owns(play.Card)
+            || LibrarianSpineCastVfx.OwnsCast(play)) return;
         if (TryProfile(play.Card, out var profile))
             Emit(play.Card.Owner.Creature, profile, "cast", play.Card.GetType().Name, radius: 28);
     }
-    internal static void Impact(CardModel source, Creature target)
+    internal static void Impact(CardModel source, Creature target, Creature? originalTarget = null)
     {
-        if (!TryProfile(source, out var profile)) return;
+        if (!TryProfile(source, out _)) return;
         // AttackCommand contact already owns the themed body. Native Damage owns the hit
         // flash/sparks/numbers. EarthCollapse uses a direct AttackContext, without a flight.
         if (source.GetType().Name == "EarthCollapse")
-            Emit(target, profile, "impact", source.GetType().Name, source.Owner, 38);
+            LibrarianOrbVfx.Safely(() =>
+            {
+                if (LibrarianAttackResultVfx.TryFault(target, originalTarget ?? target, source))
+                {
+                    LibrarianCardVisualRemaster.Observer?.Invoke("EarthCollapse", "impact", target);
+                    Observer?.Invoke("impact", target, "EarthCollapse");
+                }
+            });
         else if (Available(source.Owner)) Observer?.Invoke("impact", target, source.GetType().Name);
     }
-    internal static void Block(Creature target, CardModel? source)
-    {
-        if (source is not null && TryProfile(source, out var profile))
-            Emit(target, profile with { Shape = SpellShape050.Seal }, "block", source.GetType().Name, source.Owner);
-    }
-    internal static void AllyBlock(Creature target, Player owner, SpellElement050 element, string source)
-        => Emit(target, new(element, SpellShape050.Seal), "block", source, owner);
     internal static void Status(PowerModel power, CardModel? source)
     {
         if (source is not null && TryProfile(source, out var profile))
@@ -115,7 +120,14 @@ internal static class LibrarianCardVfx050
     }
     internal static void PowerTriggered(PowerModel power)
     {
-        if (power is Librarian.LibrarianCode.Powers.Implemented.OverlimitFormPower && power.Owner.Player is { } player)
+        if (power is LifeSymphonyPendingPower)
+            LibrarianOrbVfx.Safely(() => LibrarianSpineRuntime.Find(power.Owner)?.FinishScore());
+        if (power is RidgeWardPower)
+        {
+            Emit(power.Owner, Profiles["RidgeWard"], "plating", "RidgeWard", radius: 54);
+            return;
+        }
+        if (power is OverlimitFormPower && power.Owner.Player is { } player)
             LibrarianOrbVfx.Safely(() =>
             {
                 if (!Available(player)) return;
@@ -127,6 +139,23 @@ internal static class LibrarianCardVfx050
         if (Profiles.TryGetValue(name, out var profile))
             Emit(power.Owner, profile, "trigger", name, radius: 27);
     }
+
+    internal static void OverlimitOrbs(LibrarianSession session, OrbOperationResult result)
+        => LibrarianOrbVfx.Safely(() =>
+        {
+            var player = session.Player;
+            if (!Available(player, orb: true) || LibrarianOrbPanel.GetDisplay(session) is not { } display) return;
+            float radius = 32 * display.GetGlobalTransform().Scale.Abs().X;
+            foreach (var change in result.Events)
+            {
+                if (change.Kind is not (OrbEventKind.Unlocked or OrbEventKind.Imbued)
+                    || display.GetOrbAnchor(change.Orb) is not { } point) continue;
+                var profile = Profiles["OverlimitForm"];
+                string stage = change.Kind == OrbEventKind.Unlocked ? "overlimit-unlock" : "overlimit-imbue";
+                Spawn(player.Creature, profile, stage, "OverlimitForm", player, radius, point, orb: true);
+            }
+        });
+
     internal static void Page(Player player, string stage, string source = "native")
     {
         if (stage == "draw" && !LibrarianPreferences050.Current.LegacyDrawEffects) return;
@@ -182,6 +211,16 @@ internal static class LibrarianCardVfx050
     {
         var room = NCombatRoom.Instance;
         if (room is null || !room.IsInsideTree()) return;
+        if (LibrarianFolioAccent.TryResult(target, owner, source, stage, point, out bool folioEmitted))
+        {
+            if (folioEmitted) Observer?.Invoke(stage, target, source);
+            return;
+        }
+        if (LibrarianCardVisualRemaster.TryResult(target, owner, source, stage, point, out bool remasterEmitted))
+        {
+            if (remasterEmitted) Observer?.Invoke(stage, target, source);
+            return;
+        }
         if (LibrarianSpineCastVfx.TryResult(target, owner, profile, stage, point,
             radius / Math.Max(.01f, room.GetCreatureNode(target)?.Hitbox?.GetGlobalTransform().Scale.Abs().X ?? 1), out bool emitted))
         {
@@ -214,7 +253,6 @@ internal static class LibrarianCardVfx050
         {
             Name = "LibrarianCardVfx050", Profile = profile, Stage = stage, Orb = orb, EffectOwner = owner,
             Radius = radius / Math.Max(0.01f, layer.GetGlobalTransform().Scale.Abs().X),
-            Overlimit = source == "OverlimitForm",
             Duration = SaveManager.Instance.PrefsSave.FastMode == FastModeType.Fast ? 0.28f : 0.52f
         };
         layer.AddChild(effect);
@@ -230,8 +268,6 @@ public partial class LibrarianCardSpell050 : Node2D
 {
     internal SpellProfile050 Profile { get; init; } = new(SpellElement050.Page, SpellShape050.Pages);
     internal string Stage { get; init; } = "impact";
-    internal bool Overlimit { get; init; }
-    private Texture2D? _overlimitSigil;
     internal Player? EffectOwner { get; init; }
     internal bool Orb { get; init; }
     internal float Radius { get; init; } = 60;
@@ -255,11 +291,38 @@ public partial class LibrarianCardSpell050 : Node2D
         Color color = LibrarianCardVfx050.Tint(Profile.Element); color.A = fade;
         Color light = color.Lightened(0.45f); light.A = fade * 0.65f;
         float r = Radius;
-        if (Overlimit)
+        if (Stage == "plating")
         {
-            _overlimitSigil ??= GD.Load<Texture2D>("res://Librarian/images/vfx/v1.0-beta2/overlimit_sigil.svg");
-            float size = r * (2.1f + progress * 0.35f);
-            DrawTextureRect(_overlimitSigil, new Rect2(new Vector2(-size / 2, -size / 2), new Vector2(size, size)), false, new Color(1, 1, 1, fade));
+            // Short cyan bands close into gilded plates around the book.
+            var edge = new Color("f2d19a") { A = fade * .82f };
+            for (int i = 0; i < 3; i++)
+            {
+                float halfWidth = r * (.78f - i * .16f);
+                float y = r * (.56f - i * .28f - progress * .35f);
+                Vector2[] plate = [new(-halfWidth, y - r * .11f), new(0, y + r * .04f), new(halfWidth, y - r * .11f),
+                    new(halfWidth * .80f, y + r * .07f), new(0, y + r * .18f), new(-halfWidth * .80f, y + r * .07f)];
+                DrawColoredPolygon(plate, new Color(color, fade * .25f));
+                DrawPolyline([plate[0], plate[1], plate[2]], edge, 1.5f, true);
+            }
+            return;
+        }
+        if (Stage is "overlimit-unlock" or "overlimit-imbue")
+        {
+            bool unlock = Stage == "overlimit-unlock";
+            float ring = r * (unlock ? .90f + progress * .42f : 1.30f - progress * .36f);
+            if (unlock)
+            {
+                // The two halves part at the orb rim as the lock falls away.
+                float gap = .25f + progress * .52f;
+                DrawArc(Vector2.Zero, ring, gap, Mathf.Pi - gap, 24, color, 2, true);
+                DrawArc(Vector2.Zero, ring, Mathf.Pi + gap, Mathf.Tau - gap, 24, color, 2, true);
+            }
+            else
+            {
+                DrawArc(Vector2.Zero, ring, 0, Mathf.Tau, 48, color, 2, true);
+                for (int i = 0; i < 4; i++)
+                    Glyph(Vector2.FromAngle(i * Mathf.Pi / 2) * ring, 4, i * Mathf.Pi / 2, light);
+            }
             return;
         }
         if (LinkStart is { } origin && !preferences.ReducedMotion)

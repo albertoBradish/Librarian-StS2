@@ -13,8 +13,12 @@ namespace Librarian.LibrarianCode.Cards;
 /// <summary>V1.3.11 approved 20-card revision. Published model identity is retained.</summary>
 public sealed class StudyNotes() : LibrarianCard(0, CardType.Skill, CardRarity.Token, TargetType.Self)
 {
-    public override string PortraitPath => "res://Librarian/images/card_portraits/study_notes.png";
-    public override string CustomPortraitPath => PortraitPath;
+    protected override string PortraitFileName => "study_notes.png";
+    protected override bool ShouldGlowGoldInternal =>
+        IsMutable && Owner is { } owner && LibrarianRuntime.TryGet(owner, out var session)
+        && session is { HasCharacterOrbs: true }
+        && (session.Orbs.IsLocked(OrbKind.Growth) || session.Orbs.IsLocked(OrbKind.Fire) || session.Orbs.IsLocked(OrbKind.Tide));
+
     public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
     protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Thorns", 3m), new DynamicVar("Strength", 2m), new DynamicVar("Dexterity", 1m)];
     protected override IEnumerable<IHoverTip> AdditionalHoverTips => [HoverTipFactory.FromPower<ThornsPower>(), HoverTipFactory.FromPower<StrengthPower>(), HoverTipFactory.FromPower<DexterityPower>()];

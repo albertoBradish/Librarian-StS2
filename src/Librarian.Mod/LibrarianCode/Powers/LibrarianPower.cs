@@ -21,6 +21,8 @@ public abstract class LibrarianPower : ModPowerTemplate
 
     private string? Revision060Icon => GetType().Name switch
     {
+        "ChargedStrikePower" => "charged_strike",
+        "SproutingBulwarkPower" => "sprouting_bulwark",
         "ShiftingPagesPower" => "shifting_pages",
         "TidalBlockStatusPower" => "tidal_block_status",
         "RidgeWardPower" => "ridge_ward",

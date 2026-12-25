@@ -9,11 +9,11 @@
 
 内置简体中文、英文、日语、韩语、西班牙语和法语。首次启用时跟随游戏语言，繁体中文映射到简体中文，未提供翻译的语言回退英文。若已安装与游戏语言代码相同的有效自定义包，会优先选择该包。
 
-手动选择模组语言后会保存该选择，直到游戏设置中再次切换语言。恢复显示与声音默认值也不重置语言。语言只保存在本机，不改变队友的语言或玩法规则。
+正式版 0.111.1 的手动选择仅在本次运行生效。公开测试版 0.115.0 会保存选择。恢复显示与声音默认值也不重置语言。语言只保存在本机，不改变队友的语言或玩法规则。
 
 卡牌、描述、状态、遗物、药水、角色对白、解锁、选择提示和自有设置随模组选择切换。图书管理员卡牌上的原版类型/关键词也随之切换。原版菜单、敌人、回合按钮及RitsuLib自有的“开启/关闭”等控件文字仍使用游戏语言。
 
-## 制作翻译
+## 制作翻译（仅 public-beta 0.115.0）
 
 1. 点击“导出翻译模板 / Export translation templates”。设置页会显示导出路径。按模组版本分目录，含 `eng` 与 `zhs` 两套JSON；已有同版本模板不会被覆盖。需要重新导出时先将自己改过的模板另存，再移走对应旧模板文件。
 2. 将模板复制到设置页显示的“自定义翻译目录 / Custom translations”下。每种语言占一个文件夹，例如 `fra`。目录使用2–32位小写字母、数字、下划线或短横线，首位必须是字母。
@@ -51,11 +51,11 @@
 
 无法解析的包、未知键或参数集合不匹配会被拒绝，设置页显示对应包和原因。新语言失效时回退英文；同名内置语言仍可使用。若外部单条文案通过解析但无法用实际变量格式化，该条回退内置文案并显示来源键。修正后重新加载即可。
 
-配置保存在 `user://Librarian/language.json`，外部包在 `user://Librarian/languages`。`user://` 是当前游戏的用户数据目录；以设置页显示的绝对路径为准，不应把文件放进Steam安装目录或修改PCK。
+请以设置页显示的模组存储路径为准。请勿将翻译包放进 Steam 安装目录或修改 PCK。
 
 ## English quick guide
 
-Open **Mod Settings → Librarian → Language**. The mod bundles English and Simplified Chinese and detects the game language once on first use. Later choices are saved independently.
+Open **Mod Settings → Librarian → Language**. Choose Simplified Chinese, English, Japanese, Korean, Spanish or French. On public 0.111.1, preferences last for the session. Saved preferences and the custom pack instructions below apply to public-beta 0.115.0 only.
 
 Choose **Export translation templates**, then copy a template into a language folder under the **Custom translations** path shown in settings. Each folder needs a `pack.json` with `Name` and a valid .NET `Culture` such as `fr-FR`. Use a lowercase language code such as `fra`. Translate the values in the JSON tables, keeping their keys, variables, markup and resource paths intact. Update the keyword aliases in `librarian_runtime.json` to match your translated gold terms.
 

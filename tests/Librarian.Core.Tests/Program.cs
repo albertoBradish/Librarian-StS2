@@ -465,11 +465,15 @@ AsyncTest("O20", "Nested end-turn execution is rejected without creating duplica
     Check.Equal(1, result.SettlementsExecuted); Check.False(s.IsFaulted);
 });
 
-Test("O21", "Invalid and overflowing inputs leave meaningful state unchanged", () =>
+Test("O21", "Orb increases saturate and report the applied amount", () =>
 {
-    var s = new OrbCombatState("a"); s.Strengthen(OrbKind.Tide, int.MaxValue, OrbScope.All);
-    Check.Throws<OverflowException>(() => s.Gain(OrbKind.Tide, 1));
-    Check.Equal(OrbKind.Fire, s.Foreground); Check.False(s.IsActivated(OrbKind.Tide)); Check.Equal(int.MaxValue, s.Value(OrbKind.Tide));
+    var s = new OrbCombatState("a");
+    s.Strengthen(OrbKind.Tide, 99_998, OrbScope.All);
+    var gain = s.Gain(OrbKind.Tide, int.MaxValue);
+    Check.Equal(1, gain.ActualAmount);
+    Check.Equal(1, gain.Events.Single(e => e.Kind == OrbEventKind.Gained).ActualAmount);
+    Check.Equal(0, s.Gain(OrbKind.Tide, 1).ActualAmount);
+    Check.Equal(OrbKind.Tide, s.Foreground); Check.True(s.IsActivated(OrbKind.Tide)); Check.Equal(99_999, s.Value(OrbKind.Tide));
     Check.Throws<ArgumentOutOfRangeException>(() => s.Gain(OrbKind.Fire, -1));
     Check.Throws<ArgumentOutOfRangeException>(() => s.Lose(OrbKind.Fire, -1));
     Check.Throws<ArgumentOutOfRangeException>(() => s.Select((OrbScope)99));
@@ -956,7 +960,7 @@ Test("V142Redistribute", "Redistribution conserves total and preserves identity,
     var large = new OrbCombatState("large");
     foreach (var k in large.Positions) large.Strengthen(k, int.MaxValue, OrbScope.All);
     large.RedistributeValues();
-    Check.True(large.Positions.All(k => large.Value(k) == int.MaxValue));
+    Check.True(large.Positions.All(k => large.Value(k) == 99_999));
 });
 
 int failed = 0;

@@ -32,7 +32,7 @@ internal sealed class LibrarianSpineNativeBinding : ILibrarianSpineBinding
         CheckClass(sprite, "SpineSprite", "get_animation_state", "get_skeleton", "get_skeleton_data_res", "get_global_bone_transform");
         _state = Object(sprite, "get_animation_state") ?? throw new InvalidOperationException("Spine state is not ready.");
         _skeleton = Object(sprite, "get_skeleton") ?? throw new InvalidOperationException("Spine skeleton is not ready.");
-        CheckClass(_state, "SpineAnimationState", "set_animation", "get_current", "clear_track", "update", "apply");
+        CheckClass(_state, "SpineAnimationState", "set_animation", "get_current", "clear_track", "set_empty_animation", "update", "apply");
         CheckClass(_skeleton, "SpineSkeleton", "find_slot", "find_bone");
         try
         {
@@ -284,6 +284,20 @@ internal sealed class LibrarianSpineNativeBinding : ILibrarianSpineBinding
         if (tagBits != 0 && GodotObject.IsInstanceValid(_sprite) && CurrentTag(track) == tagBits)
             Void(_state, "clear_track", track);
     }
+    public void FadeTrackIfOwned(int track, int tagBits, float seconds)
+    {
+        AssertThread();
+        if (tagBits == 0 || CurrentTag(track) != tagBits) return;
+        // Only the gesture fades. The page has its own direction-aware landing track.
+        ReleaseOwned(Object(_state, "set_empty_animation", track, seconds));
+    }
+    public void PrimeOverlay(int track)
+    {
+        AssertThread();
+        // Mixing from an empty entry preserves the current moving hands on track zero.
+        if (CurrentTag(track) is null)
+            ReleaseOwned(Object(_state, "set_empty_animation", track, 0f));
+    }
     public void DisconnectListeners()
     {
         AssertThread();
@@ -367,7 +381,7 @@ internal sealed class LibrarianSpineNativeBinding : ILibrarianSpineBinding
             _owner = owner; _value = value; _ownsWrapper = ownsWrapper;
             CheckClass(value, "SpineTrackEntry", "get_track_index", "get_animation", "get_track_time", "set_track_time",
                 "get_mix_time", "get_mix_duration", "set_mix_duration", "get_track_end", "set_track_end",
-                "get_time_scale", "set_time_scale", "is_complete", "set_event_threshold",
+                "get_time_scale", "set_time_scale", "set_alpha", "is_complete", "set_event_threshold",
                 "set_mix_attachment_threshold", "set_mix_draw_order_threshold");
         }
         public int Track => _owner.Int(Value, "get_track_index");
@@ -382,6 +396,7 @@ internal sealed class LibrarianSpineNativeBinding : ILibrarianSpineBinding
         public float MixTime => _owner.Float(Value, "get_mix_time");
         public float MixDuration { get => _owner.Float(Value, "get_mix_duration"); set => _owner.Void(Value, "set_mix_duration", value); }
         public float TimeScale { get => _owner.Float(Value, "get_time_scale"); set => _owner.Void(Value, "set_time_scale", value); }
+        public float Alpha { set => _owner.Void(Value, "set_alpha", value); }
         public int TagBits { get => LibrarianSpineEntryTags.FromFloat(_owner.Float(Value, "get_track_end"));
             set => _owner.Void(Value, "set_track_end", LibrarianSpineEntryTags.AsFloat(value)); }
         public bool IsComplete => _owner.Bool(Value, "is_complete");

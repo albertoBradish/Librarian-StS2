@@ -12,7 +12,6 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.Multiplayer;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
-using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
 using MegaCrit.Sts2.Core.Platform;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -42,6 +41,10 @@ internal static class LibrarianNoticePopup102
         panel.AddChild(button);
         button.Visible = true;
         button.IsYes = false;
+#if LIBRARIAN_WORKSHOP && !LIBRARIAN_STORAGE
+        if (key == "LIBRARIAN_REVIEW.feedback") key = "LIBRARIAN_SETTINGS.copy_feedback";
+        if (key == "LIBRARIAN_UPDATE.never_show") key = "LIBRARIAN_SETTINGS.dismiss_session";
+#endif
         button.SetText(new LocString("main_menu_ui", key).GetFormattedText());
         button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ => action()));
         return button;
@@ -128,7 +131,7 @@ internal static class LibrarianNoticePopup102
 
     internal static void OpenLink(string url, Action<string>? openLink = null)
     {
-        try { (openLink ?? PlatformUtil.OpenUrl)(url); }
+        try { (openLink ?? LibrarianStorage.OpenLink)(url); }
         catch (Exception e) { MainFile.Logger.Warn("Librarian notice link could not be opened: " + e.GetType().Name); }
     }
 }
@@ -142,7 +145,7 @@ internal static class LibrarianArchitectReviewHistory102
         public bool Shown { get; set; }
         public long FirstWinRunStartTime { get; set; }
     }
-    internal static string FilePath => ProjectSettings.GlobalizePath("user://Librarian/architect-review.json");
+    internal static string FilePath => LibrarianStorage.Name("architect-review.json");
     private static History? _session;
     private static History Current => _session ??= Read();
     internal static bool Pending => Current.Pending && !Current.Shown;
@@ -152,7 +155,7 @@ internal static class LibrarianArchitectReviewHistory102
     {
         try
         {
-            return File.Exists(FilePath) ? JsonSerializer.Deserialize<History>(File.ReadAllText(FilePath))
+            return LibrarianStorage.Read(FilePath) is { } json ? JsonSerializer.Deserialize<History>(json)
                 ?? throw new JsonException("Missing review history") : new();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
@@ -181,34 +184,13 @@ internal static class LibrarianArchitectReviewHistory102
 
     private static void Save()
     {
-        string temporary = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            if (File.Exists(FilePath))
-            {
-                try
-                {
-                    if (JsonSerializer.Deserialize<History>(File.ReadAllText(FilePath)) is null)
-                        throw new JsonException("Missing review history");
-                }
-                catch (JsonException)
-                {
-                    File.Copy(FilePath, FilePath + ".invalid-" + DateTime.UtcNow.ToString("yyyyMMddTHHmmssfff") + "-" + Guid.NewGuid().ToString("N"));
-                }
-            }
-            File.WriteAllText(temporary, JsonSerializer.Serialize(Current, new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(temporary, FilePath, true);
+            LibrarianStorage.SaveJson(FilePath, Current, text => JsonSerializer.Deserialize<History>(text) is not null);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
             MainFile.Logger.Warn("Architect review history is session-only; storage unavailable: " + e.GetType().Name);
-        }
-        finally
-        {
-            try { if (File.Exists(temporary)) File.Delete(temporary); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
         }
     }
 
@@ -251,9 +233,7 @@ public partial class LibrarianArchitectReview102 : Node
         if (_wait > 0) return;
         _wait = .25;
         if (!HasPendingMenuNotice) { QueueFree(); return; }
-        if (GetParent() is not NMainMenu menu || !menu.IsVisibleInTree() || menu.SubmenuStack.SubmenusOpen
-            || ActiveScreenContext.Instance is null || !ActiveScreenContext.Instance.IsCurrent(menu)) return;
-        if (NModalContainer.Instance is null || NModalContainer.Instance.OpenModal is not null) return;
+        if (GetParent() is not NMainMenu menu || !LibrarianUiLifecycle.CanPresent(menu)) return;
         try
         {
             bool preview = _previewRequested;
@@ -295,7 +275,11 @@ public partial class LibrarianArchitectReview102 : Node
             var link = panel.NoButton;
             link.Visible = true;
             link.IsYes = false;
+#if LIBRARIAN_WORKSHOP && !LIBRARIAN_STORAGE
+            link.SetText(new LocString("main_menu_ui", "LIBRARIAN_SETTINGS.copy_workshop").GetFormattedText());
+#else
             link.SetText(new LocString("main_menu_ui", "LIBRARIAN_REVIEW.workshop").GetFormattedText());
+#endif
             link.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
                 LibrarianNoticePopup102.OpenLink(LibrarianNoticePopup102.WorkshopUrl, openLink)));
             var feedback = LibrarianNoticePopup102.AddMiddleButton(panel, "FeedbackButton", "LIBRARIAN_REVIEW.feedback", () =>
@@ -312,12 +296,6 @@ public partial class LibrarianArchitectReview102 : Node
             throw;
         }
     }
-}
-
-[HarmonyPatch(typeof(NMainMenu), nameof(NMainMenu._Ready))]
-internal static class LibrarianArchitectReviewMenu102
-{
-    [HarmonyPostfix] private static void Postfix(NMainMenu __instance) => LibrarianArchitectReview102.Schedule(__instance);
 }
 
 [HarmonyPatch(typeof(ProgressSaveManager), nameof(ProgressSaveManager.UpdateWithRunData))]
@@ -337,8 +315,8 @@ internal static class LibrarianArchitectVictoryReview102
             // Match native local-player selection: a teammate using Librarian cannot qualify this player.
             var player = serializableRun.Players.Count == 1 ? serializableRun.Players[0]
                 : serializableRun.Players.FirstOrDefault(p => p.NetId == PlatformUtil.GetLocalPlayerId(serializableRun.PlatformType));
-            if (player is null || !IsEligible(victory, true, player.CharacterId,
-                __instance.Progress.GetStatsForCharacter(player.CharacterId)?.TotalWins ?? 0)) return;
+            if (player?.CharacterId is null || !IsEligible(victory, true, player.CharacterId,
+                LibrarianGameApi.CompletedRuns(__instance.Progress.GetStatsForCharacter(player.CharacterId)).Wins)) return;
             LibrarianArchitectReviewHistory102.RecordFirstWin(serializableRun.StartTime);
         }
         catch (Exception e)

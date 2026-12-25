@@ -1,5 +1,6 @@
 using System.Reflection;
 using Librarian.Core;
+using Librarian.LibrarianCode.Powers.Implemented;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Models;
@@ -7,6 +8,10 @@ using MegaCrit.Sts2.Core.Models.Orbs;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.ValueProps;
+#if !LIBRARIAN_API_0113
+using MegaCrit.Sts2.Core.Models.Singleton;
+#endif
 
 namespace Librarian.Mechanics;
 
@@ -17,18 +22,24 @@ internal static class LibrarianNativeBlockPreview
         "BeforeSideTurnEnd", "AfterSideTurnEnd", "AfterSideTurnEndLate", "BeforeFlush", "BeforeFlushLate", "AfterFlush"];
     private static readonly string[] BlockHooks = ["ModifyBlockAdditive", "ModifyBlockMultiplicative",
         "BeforeBlockGained", "AfterBlockGained", "AfterModifyingBlockAmount"];
-    private static readonly string[] DamageHooks = ["ModifyDamageAdditive", "ModifyDamageMultiplicative", "ModifyDamageCap",
+    private static readonly string[] DamageHooks = ["ModifyDamageAdditive", "ModifyDamageMultiplicative", "ModifyDamageMultiplicativeLate", "ModifyDamageCap",
         "ModifyHpLostBeforeOsty", "ModifyHpLostBeforeOstyLate", "ModifyHpLostAfterOsty", "ModifyHpLostAfterOstyLate",
-        "ModifyUnblockedDamageTarget", "BeforeDamageReceived", "AfterDamageGiven", "AfterDamageReceived", "AfterDamageReceivedLate",
+        "ModifyPreBlockDamageTarget", "ModifyUnblockedDamageTarget", "BeforeDamageReceived", "AfterDamageGiven", "AfterDamageReceived", "AfterDamageReceivedLate",
         "AfterCurrentHpChanged", "AfterBlockBroken", "AfterModifyingDamageAmount", "AfterModifyingHpLostBeforeOsty",
         "AfterModifyingHpLostAfterOsty"];
     private static readonly string[] OrbHooks = ["ModifyOrbValue", "ModifyOrbPassiveTriggerCounts", "AfterModifyingOrbPassiveTriggerCount"];
+    private static readonly string[] DeathHooks = ["BeforeDeath", "AfterDeath", "AfterDiedToDoom", "AfterPreventingDeath",
+        "ShouldDie", "ShouldDieLate", "ShouldCreatureBeRemovedFromCombatAfterDeath"];
     private static readonly HashSet<Type> PassiveModifiers = [typeof(DexterityPower), typeof(FrailPower),
-        typeof(NoBlockPower), typeof(FastenPower), typeof(UnmovablePower), typeof(ShadowmeldPower)];
-    private static readonly HashSet<Type> SupportedEnd = [typeof(PlatingPower), typeof(Orichalcum),
+        typeof(NoBlockPower), typeof(FastenPower), typeof(UnmovablePower), typeof(ShadowmeldPower),
+        typeof(MultiplayerScalingModel)]; // The native scaling model changes enemy Block only.
+    private static readonly HashSet<Type> SupportedEnd = [typeof(FuelTheFirePower), typeof(SedimentationPower),
+        typeof(LifeSymphonyPendingPower), typeof(PlatingPower), typeof(Orichalcum),
         typeof(FakeOrichalcum), typeof(CloakClasp), typeof(RippleBasin), typeof(FrailPower),
         typeof(NoBlockPower), typeof(ShadowmeldPower), typeof(WeakPower), typeof(VulnerablePower),
-        typeof(TemporaryStrengthPower), typeof(TemporaryDexterityPower), typeof(PaelsTears), typeof(ConstrictPower), typeof(IntangiblePower)];
+        typeof(TemporaryStrengthPower), typeof(TemporaryDexterityPower), typeof(PaelsTears), typeof(ConstrictPower), typeof(IntangiblePower), typeof(Regret)];
+
+    private static bool DealsTurnEndDamage(CardModel card) => card is Burn or Decay or Regret;
 
     private static readonly Dictionary<(Type Type, string Method), bool> OverrideCache = [];
     internal static bool Overrides(AbstractModel model, string name)
@@ -40,32 +51,49 @@ internal static class LibrarianNativeBlockPreview
         return value;
     }
 
-    internal static string? Uncertainty(LibrarianSession session, bool settlementDamage = false)
+    internal static string? Uncertainty(LibrarianSession session, bool settlementDamage = false, bool possibleEnemyDeath = false)
     {
         var player = session.Player;
         var combat = player.Creature.CombatState!;
-        // Another owner's queued effects can change this player's Block before the enemy side.
-        if (combat.Players.Count > 1) return "multiplayer";
+        foreach (var other in combat.Players)
+        {
+            if (other == player || other.Creature.IsDead || other.PlayerCombatState is not { } teammate) continue;
+            // A teammate with no end-turn work cannot change this player's Block. Unknown
+            // native/mod hooks on any participant are still inspected below.
+            if (teammate.OrbQueue.Orbs.Any(orb => orb is not FrostOrb)
+                || teammate.Hand.Cards.Any(card => card.HasTurnEndInHandEffect || card.Keywords.Contains(CardKeyword.Ethereal))
+                || LibrarianBottomPlay041.MayAutoPlayAtEndTurn(other))
+                return "multiplayer";
+            if (LibrarianRuntime.TryGet(other, out var ally) && ally is not null &&
+                (ally.ResolvingEndTurn || ally.Bindings.Count > 0 || ally.EndTasks.Count > 0 || ally.AfterHandCleanup.Count > 0
+                 || ally.Orbs.HasDueExtraSettlement || ally.Orbs.Positions.Any(ally.Orbs.IsActivated)
+                 || other.Relics.Any(r => !r.IsMelted && r is IOrbEndTurnListener)))
+                return "multiplayer";
+        }
         var hand = player.PlayerCombatState!.Hand.Cards;
-        bool exhausts = hand.Any(c => c.Keywords.Contains(CardKeyword.Ethereal) && !c.HasTurnEndInHandEffect);
-        if (hand.Any(c => c.HasTurnEndInHandEffect && c is not Burn and not Decay and not Doubt and not Shame)) return "hand";
-        bool takesDamage = settlementDamage || hand.Any(c => c is Burn or Decay) || player.Creature.GetPower<ConstrictPower>() is not null;
+        bool hasTurnEndDamage = hand.Any(DealsTurnEndDamage);
+        bool exhausts = hand.Any(c => c.Keywords.Contains(CardKeyword.Ethereal));
+        bool exhaustsBeforeHandEffects = exhausts && hand.Any(c => !c.HasTurnEndInHandEffect && c.Keywords.Contains(CardKeyword.Ethereal));
+        if (hand.Any(c => c.HasTurnEndInHandEffect && !DealsTurnEndDamage(c) && c is not Doubt and not Shame)) return "hand";
+        if (hasTurnEndDamage && hand.Any(c => DealsTurnEndDamage(c) && c.Enchantment is not null)) return "modifiers";
+        bool takesDamage = settlementDamage || hasTurnEndDamage || player.Creature.GetPower<ConstrictPower>() is not null;
         foreach (var model in combat.IterateHookListeners())
         {
             var type = model.GetType();
             if (model is RelicModel { IsMelted: true }) continue;
             if (model is not LibrarianSpellVisualHooks040 && !PassiveModifiers.Contains(type)
-                && type.FullName != "MegaCrit.Sts2.Core.Models.Singleton.MultiplayerScalingModel"
                 && BlockHooks.Any(n => Overrides(model, n)))
                 return "modifiers";
             if (Overrides(model, "AfterAutoPostPlayPhaseEntered") && (model is not IAmInvincible invincible
                 || invincible.Owner == player && player.PlayerCombatState.DrawPile.Cards.FirstOrDefault() == invincible)) return "bottom";
-            if (takesDamage && model is not LibrarianSpellVisualHooks040 and not IntangiblePower
+            if (takesDamage && model is not LibrarianSpellVisualHooks040 and not IntangiblePower and not ChargedStrikePower
                 && DamageHooks.Any(n => Overrides(model, n))) return "modifiers";
-            if (exhausts && (Overrides(model, "ShouldEtherealTrigger") && model is not LibrarianCombatHooks
-                || Overrides(model, "AfterCardExhausted") && model is not FeelNoPainPower and not LibrarianSpellVisualHooks040)) return "hand";
-            if (type.Assembly == typeof(LibrarianRuntime).Assembly) continue;
-            if (!SupportedEnd.Contains(type) && EndHooks.Any(n => Overrides(model, n))) return "effects";
+            if (possibleEnemyDeath && DeathHooks.Any(n => Overrides(model, n))) return "combat";
+            if (exhaustsBeforeHandEffects && model is not LibrarianCombatHooks && Overrides(model, "ShouldEtherealTrigger")
+                || exhausts && model is not FeelNoPainPower and not LibrarianSpellVisualHooks040 && Overrides(model, "AfterCardExhausted")) return "hand";
+            if (hand.Count > 0 && type.Assembly != typeof(AbstractModel).Assembly
+                && (Overrides(model, "AfterCardChangedPiles") || Overrides(model, "AfterCardChangedPilesLate"))) return "hand";
+            if (model is not LibrarianCombatHooks && !SupportedEnd.Contains(type) && EndHooks.Any(n => Overrides(model, n))) return "effects";
             if (player.PlayerCombatState.OrbQueue.Orbs.Count > 0 && type != typeof(GoldPlatedCables)
                 && type != typeof(FocusPower) && OrbHooks.Any(n => Overrides(model, n)))
                 return "effects";
@@ -83,11 +111,13 @@ internal static class LibrarianNativeBlockPreview
         decimal multiplier = creature.GetPower<ShadowmeldPower>() is { } shadow ? (decimal)Math.Pow(2, shadow.Amount) : 1;
         void Gain(decimal amount) => total.Gain(Math.Max(0, amount * multiplier));
         int hp = creature.CurrentHp;
-        void Damage(int amount)
+        void Damage(decimal amount, bool unblockable = false)
         {
+            amount = Math.Max(0, amount);
             if (creature.GetPower<IntangiblePower>() is not null) amount = Math.Min(amount, 1);
-            hp -= Math.Max(0, amount - total.FinalBlock);
-            total.Lose(amount);
+            decimal blocked = unblockable ? 0 : Math.Min(amount, total.FinalBlock);
+            total.Lose((int)blocked);
+            hp -= (int)Math.Min(amount - blocked, hp);
             if (hp <= 0) throw new BlockPreviewUncertainException("combat");
         }
         projection.TidalBlockGained = amount => Gain(amount);
@@ -108,7 +138,7 @@ internal static class LibrarianNativeBlockPreview
             if (relic is Orichalcum or FakeOrichalcum && emptyAtVeryEarly) Gain(relic.DynamicVars.Block.BaseValue);
             if (relic is CloakClasp) Gain((int)(player.PlayerCombatState!.Hand.Cards.Count * relic.DynamicVars.Block.BaseValue));
             if (relic is RippleBasin && !CombatManager.Instance.History.CardPlaysFinished.Any(e =>
-                e.HappenedThisTurn(creature.CombatState) && e.CardPlay.Card.Owner == player && e.CardPlay.Card.Type == CardType.Attack))
+                e.HappenedThisTurn(creature.CombatState) && LibrarianGameApi.PlayingPlayer(e.CardPlay) == player && e.CardPlay.Card.Type == CardType.Attack))
                 Gain(relic.DynamicVars.Block.BaseValue);
         }
         if (!coreResolved) throw new InvalidOperationException("Native turn-end projection requires the registered Librarian hook.");
@@ -116,13 +146,22 @@ internal static class LibrarianNativeBlockPreview
         for (int i = 0; i < nativeOrbs.Count; i++)
         {
             int count = i == 0 && player.Relics.Any(r => r is GoldPlatedCables && !r.IsMelted) ? 2 : 1;
-            for (int j = 0; j < count; j++) Gain(Math.Max(0, 2 + (creature.GetPower<FocusPower>()?.Amount ?? 0)));
+            for (int j = 0; j < count; j++) Gain(Math.Max(0, 2m + (creature.GetPower<FocusPower>()?.Amount ?? 0)));
         }
-        foreach (var card in player.PlayerCombatState.Hand.Cards)
-            if (!card.HasTurnEndInHandEffect && card.Keywords.Contains(CardKeyword.Ethereal))
-                Gain(creature.GetPower<FeelNoPainPower>()?.Amount ?? 0);
-        foreach (var card in player.PlayerCombatState.Hand.Cards)
-            if (card is Burn or Decay) Damage((int)card.DynamicVars.Damage.BaseValue);
+        var hand = player.PlayerCombatState.Hand.Cards;
+        void Exhaust() => Gain(creature.GetPower<FeelNoPainPower>()?.Amount ?? 0);
+        foreach (var card in hand)
+            if (!card.HasTurnEndInHandEffect && card.Keywords.Contains(CardKeyword.Ethereal) && !LibrarianRuntime.IsEndTurnHandCard(card))
+                Exhaust();
+        // The native phase exhausts ordinary Ethereal cards first. Each status then resolves before its own Exhaust.
+        foreach (var card in hand)
+        {
+            if (!card.HasTurnEndInHandEffect) continue;
+            if (card is Burn or Decay)
+                Damage(card.DynamicVars.Damage.BaseValue, card.DynamicVars.Damage.Props.HasFlag(ValueProp.Unblockable));
+            if (card is Regret) Damage(hand.Count, unblockable: true);
+            if (card.Keywords.Contains(CardKeyword.Ethereal)) Exhaust();
+        }
         foreach (var model in models)
             if (model is ConstrictPower constrict && constrict.Owner == creature) Damage(constrict.Amount);
         return total;

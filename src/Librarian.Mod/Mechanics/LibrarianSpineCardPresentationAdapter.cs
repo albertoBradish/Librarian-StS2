@@ -11,6 +11,7 @@ internal static partial class LibrarianSpellVisuals
         // Consume before Instant/Reduced/dead/headless presentation filters: this exact CardPlay
         // is handled even when its pose is suppressed. No fabricated token or time-based debounce.
         bool owned = LibrarianSpineRuntime.TryHandleCard(play, player);
-        CardPlayedCore(player, play.Card.Type, owned);
+        CardPlayedCore(player, play.Card.Type, owned,
+            showPowerCircle: !LibrarianCardVisualRemaster.Owns(play.Card));
     });
 }

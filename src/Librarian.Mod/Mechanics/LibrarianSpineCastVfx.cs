@@ -17,12 +17,13 @@ internal static class LibrarianSpineCastVfx
     private sealed class CastState
     {
         internal bool ResultObserved;
+        internal LibrarianFolioAccent? FolioPreparation;
         internal bool Released;
         internal readonly List<LibrarianSpineSpellPulse> Preparation = [];
     }
     private static readonly ConditionalWeakTable<CardPlay, CastState> States = new();
     private static bool _subscribed;
-    internal static Action<LibrarianSpineVfxObservation>? Observer;
+    internal static Action<LibrarianSpineVfxObservation>? Observer = null;
 
     internal static void EnsureSubscribed()
     {
@@ -49,6 +50,13 @@ internal static class LibrarianSpineCastVfx
             States.Remove(cue.Play);
             return;
         }
+        if (cue.Play.Card is Librarian.LibrarianCode.Cards.LibrarianDefend) return;
+        if (LibrarianCardVisualRemaster.Owns(cue.Play.Card))
+        {
+            if (cue.Socket is { } hand) Observer?.Invoke(new(cue.Stage.ToString(), cue.Generation,
+                cue.OccurrenceId, cue.Profile.Socket, hand.GlobalPosition, hand.Frame, Engine.GetProcessFrames()));
+            return;
+        }
         var owner = cue.Creature.Player ?? cue.Play.Card.Owner;
         if (!LibrarianCardVfx050.Available(owner)
             || cue.Settings.ReducedMotion || cue.Settings.Speed == LibrarianSpineSpeed.Instant
@@ -56,6 +64,21 @@ internal static class LibrarianSpineCastVfx
         var state = States.GetValue(cue.Play, _ => new CastState());
         bool major = cue.Profile.Semantic == "power";
         bool fast = cue.Settings.Speed == LibrarianSpineSpeed.Fast;
+        var folio = LibrarianFolioInk.ActionFor(cue.Play.Card);
+        if (folio != FolioAction.None)
+        {
+            if (cue.Stage == LibrarianSpineCueStage.Prepare && !state.Released && !state.ResultObserved)
+                state.FolioPreparation = LibrarianFolioAccent.Show(owner, cue.Creature, folio, FolioBeat.Prepare,
+                    socket.GlobalPosition, cue.Profile.Socket, cue.Generation);
+            else if (cue.Stage == LibrarianSpineCueStage.Release)
+            {
+                state.Released = true;
+                StopPreparation(state);
+            }
+            Observer?.Invoke(new(cue.Stage.ToString(),cue.Generation,cue.OccurrenceId,cue.Profile.Socket,
+                socket.GlobalPosition,socket.Frame,Engine.GetProcessFrames()));
+            return;
+        }
         if (cue.Stage == LibrarianSpineCueStage.Prepare)
         {
             if (state.Preparation.Count != 0 || state.Released || state.ResultObserved) return;
@@ -144,6 +167,8 @@ internal static class LibrarianSpineCastVfx
     }
     private static void StopPreparation(CastState state)
     {
+        if (state.FolioPreparation is { } folio && GodotObject.IsInstanceValid(folio) && !folio.IsQueuedForDeletion()) folio.QueueFree();
+        state.FolioPreparation = null;
         foreach (var effect in state.Preparation)
             if (GodotObject.IsInstanceValid(effect) && !effect.IsQueuedForDeletion()) effect.FadeOut();
         state.Preparation.Clear();

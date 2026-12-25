@@ -13,6 +13,13 @@ internal static class LibrarianPotionLargeImagePath
     [HarmonyPrefix]
     private static bool Prefix(PotionModel __instance, ref string __result)
     {
+#if REMINISCENCE
+        if (__instance is ArchivePotion archive)
+        {
+            __result = archive.LargeArtwork;
+            return false;
+        }
+#endif
         if (__instance is not LibrarianPotion potion) return true;
         __result = potion.CustomLargeImagePath!;
         return false;

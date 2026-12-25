@@ -1,4 +1,7 @@
 using HarmonyLib;
+#if REMINISCENCE
+using Librarian.LibrarianCode.Acts;
+#endif
 using Librarian.LibrarianCode;
 using Librarian.LibrarianCode.Cards;
 using Librarian.LibrarianCode.Character;
@@ -169,6 +172,9 @@ internal static class LibrarianRitsuCardRegistration
     internal static void Initialize()
     {
         RitsuLibFramework.CreateContentPack(MainFile.ModId)
+#if REMINISCENCE
+            .AddArchiveActs()
+#endif
             .Card<LibrarianCardPool, global::Librarian.LibrarianCode.Cards.OrbUtility.Afforestation>()
             .Card<LibrarianCardPool, global::Librarian.LibrarianCode.Cards.PowerCards.AncientCatalog>()
             .Card<LibrarianCardPool, global::Librarian.LibrarianCode.Cards.AncientSpark>()
@@ -335,5 +341,17 @@ internal static class LibrarianRitsuLegacyEntries
     {
         if (LibrarianRitsuCardRegistration.LegacyEntries.TryGetValue(type, out var entry))
             __result = entry;
+    }
+}
+
+// RitsuLib 0.6.17 also resolves complete ModelIds directly from its registry.
+// Keep the public entry consistent for both database lookups and model construction.
+[HarmonyPatch(typeof(STS2RitsuLib.Content.ModContentRegistry), nameof(STS2RitsuLib.Content.ModContentRegistry.TryGetFixedPublicEntry))]
+internal static class LibrarianRegisteredPublicEntry
+{
+    private static void Postfix(Type __0, ref string __1, bool __result)
+    {
+        if (__result && LibrarianRitsuCardRegistration.LegacyEntries.TryGetValue(__0, out var entry))
+            __1 = entry;
     }
 }

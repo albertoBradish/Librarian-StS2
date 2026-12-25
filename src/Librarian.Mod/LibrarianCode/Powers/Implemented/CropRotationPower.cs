@@ -1,30 +1,21 @@
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Combat;
 using Librarian.Core;
 using Librarian.Mechanics;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
-using MegaCrit.Sts2.Core.Localization;
-using MegaCrit.Sts2.Core.Localization.DynamicVars;
 
 namespace Librarian.LibrarianCode.Powers.Implemented;
 
-/// <summary>Amount displays total remaining activations across independent cast durations.</summary>
+/// <summary>One stack per live cast. Each scheduled callback owns its own lifetime.</summary>
 public sealed class CropRotationPower : ImplementedLibrarianPower
 {
-    private sealed class Cast(int remaining) { internal int Remaining = remaining; }
-    private sealed class Data { internal readonly List<Cast> Casts = []; }
-    protected override object InitInternalData() => new Data();
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new StringVar("Durations", "")];
-    private void UpdateDurations()
-    {
-        ((StringVar)DynamicVars["Durations"]).StringValue = string.Join(
-            LibrarianLanguage.Format("LIST_SEPARATOR"), GetInternalData<Data>().Casts.Select(c => c.Remaining));
-        InvokeDisplayAmountChanged();
-    }
+    public override Task BeforeHandDraw(Player player, PlayerChoiceContext context, ICombatState combatState)
+        => ResolveAtHandDraw(player, context);
+
     public void Schedule(LibrarianSession session, int remaining)
     {
-        var cast = new Cast(remaining);
-        GetInternalData<Data>().Casts.Add(cast);
-        UpdateDurations();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(remaining);
         async Task Tick(PlayerChoiceContext context)
         {
             // Removed/replaced powers must not leave invisible scheduled effects behind.
@@ -37,11 +28,10 @@ public sealed class CropRotationPower : ImplementedLibrarianPower
                 await LibrarianRuntime.Dispatch(session, context, session.Orbs.Activate(chosen, OrbScope.All, Origin));
             }
             // Like native LightningRodPower, even an empty candidate set consumes duration.
-            if (--cast.Remaining == 0) GetInternalData<Data>().Casts.Remove(cast);
-            UpdateDurations();
-            await PowerCmd.Decrement(this);
-            if (cast.Remaining > 0) session.QueueNextTurn(Tick);
+            if (!Owner.Powers.Contains(this) || Owner.IsDead) return;
+            if (--remaining == 0) await PowerCmd.Decrement(this);
+            else session.QueueNextTurn(this, Tick);
         }
-        session.QueueNextTurn(Tick);
+        session.QueueNextTurn(this, Tick);
     }
 }

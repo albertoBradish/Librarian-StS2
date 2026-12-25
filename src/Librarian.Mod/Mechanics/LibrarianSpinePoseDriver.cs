@@ -11,6 +11,7 @@ internal interface ILibrarianSpineEntry : IDisposable
     float MixTime { get; }
     float MixDuration { get; set; }
     float TimeScale { get; set; }
+    float Alpha { set; }
     int TagBits { get; set; }
     bool IsComplete { get; }
     void DisableMixingCallbacks();
@@ -27,6 +28,8 @@ internal interface ILibrarianSpineBinding : IDisposable
     IReadOnlyList<ILibrarianSpineAttachment> Capture(IReadOnlyList<string> slots);
     void ApplyZero(Action afterApply);
     void DisconnectListeners();
+    void FadeTrackIfOwned(int track, int tagBits, float seconds);
+    void PrimeOverlay(int track);
     void ClearTrackIfOwned(int track, int tagBits);
 }
 internal enum LibrarianSpinePose { RoomIdle, Card, Hurt, Dying, Dead, Reviving }
@@ -60,6 +63,11 @@ internal sealed class LibrarianSpinePoseDriver : IDisposable
     private readonly HashSet<(string Name, int Time)> _consumedEvents = [];
     private ILibrarianSpineEntry? _body;
     private ILibrarianSpineEntry? _expressionEntry;
+    private ILibrarianSpineEntry? _pageEntry;
+    private int _pageTag;
+    private ILibrarianSpineEntry? _guideEntry;
+    private int _guideTag;
+    private bool _pageRetiring;
     private Pending? _pending;
     private LibrarianSpineClip? _clip;
     private LibrarianSpineSettings _settings;
@@ -77,6 +85,7 @@ internal sealed class LibrarianSpinePoseDriver : IDisposable
     private bool _deadLatch;
     private bool _foreignEntry;
     private float _lastTrackTime;
+    private float _idleSeconds;
     private bool _insideMutation;
     private bool _hasVisibleBody;
     private object? _cardToken;
@@ -89,6 +98,7 @@ internal sealed class LibrarianSpinePoseDriver : IDisposable
     private string? _pendingExpression;
     private bool _restoreExpressionPending;
     private bool _drawPending;
+    private int? _lastHandDrawTurn;
     private bool _victorious;
     internal LibrarianSpinePose Pose { get; private set; } = LibrarianSpinePose.RoomIdle;
     internal bool IsDisposed => _disposed;
@@ -98,13 +108,18 @@ internal sealed class LibrarianSpinePoseDriver : IDisposable
     internal string BodySemantic => _semantic;
     internal bool HasPendingVisual(object token) => !_disposed && ReferenceEquals(_cardToken, token);
     internal object? CurrentCardToken => _cardToken;
-    internal void CardDrawn()
+    internal void CardDrawn(bool fromHandDraw, int? turnNumber)
     {
-        if (_disposed || _deadLatch || _readContext().Room != LibrarianSpineRoom.Combat) return;
-        // One real batch gets one flip. Draws during cast_draw are already shown by its page hinge.
-        if (_semantic is "cast_draw" or "book_flip") return;
+        if (_disposed || _deadLatch || _victorious || _readContext().Room != LibrarianSpineRoom.Combat) return;
+        // Five individual completions can span longer than the entire gesture.
+        // Their shared native turn identifies the deal at every animation speed.
+        if (fromHandDraw && turnNumber is { } turn && _lastHandDrawTurn == turn) return;
+        // Keep a played card, its follow-through, or a flinch in control when draws overlap it.
+        if (Pose != LibrarianSpinePose.RoomIdle || _pageEntry is not null) return;
         var settings = _readSettings();
         if (settings.ReducedMotion || settings.Speed == LibrarianSpineSpeed.Instant) return;
+        // A flinch on the first draw must not consume a whole deal. A later real draw may still start it.
+        if (fromHandDraw && turnNumber is not null) _lastHandDrawTurn = turnNumber;
         _drawPending = true;
     }
     internal void CombatVictory()
@@ -113,6 +128,7 @@ internal sealed class LibrarianSpinePoseDriver : IDisposable
         _victorious = true;
         _resultConfirmed = false;
         _drawPending = false;
+        EndPageTurn(fade: true);
         _pendingExpression = "expression_heart";
         _expressionUntil = -1;
     }
@@ -120,6 +136,59 @@ internal sealed class LibrarianSpinePoseDriver : IDisposable
     {
         if (HasPendingVisual(token)) _resultConfirmed = true;
     }
+
+    internal float RemainingLeadIn(object token, bool directDamage)
+    {
+        if (!HasPendingVisual(token) || _body is null || _releaseSent || _clip?.ReleaseTime is not { } release
+            || !LibrarianCardMotionCatalog.ByClip.TryGetValue(_semantic, out var route)
+            || (route.AttackRelease && !directDamage))
+            return 0;
+        return Math.Max(0, release - _body.TrackTime);
+    }
+
+    internal float LeadToReactionRelease(LibrarianCardMotion route)
+    {
+        if (route.Reaction is null) return 0;
+        var settings = _readSettings();
+        if (settings.Speed == LibrarianSpineSpeed.Instant) return 0;
+        float animationSeconds = _bank.Resolve(route.Reaction, settings.ReducedMotion).ReleaseTime ?? 0;
+        return animationSeconds / (settings.Speed == LibrarianSpineSpeed.Fast ? 2 : 1);
+    }
+
+    internal bool React(LibrarianCardMotion route, long? playId)
+    {
+        if (route.Reaction is null || !AcceptFollowThrough(hasReducedClip: true)) return false;
+        bool sameCard = _semantic == route.Motion.Semantic || _semantic == route.Reaction;
+        if (Pose != LibrarianSpinePose.RoomIdle && !(Pose == LibrarianSpinePose.Card &&
+            sameCard && (playId is null || _occurrenceId == playId))) return false;
+        Pose = LibrarianSpinePose.Card;
+        StartBody(route.Reaction, playId ?? (sameCard ? _occurrenceId : 0), muteEvents: true);
+        return true;
+    }
+    private bool AcceptFollowThrough(bool hasReducedClip = false)
+    {
+        var context = _readContext();
+        var settings = _readSettings();
+        return !_disposed && !_deadLatch && !_victorious && !context.IsDead && context.Room == LibrarianSpineRoom.Combat
+            && (!settings.ReducedMotion || hasReducedClip) && settings.Speed != LibrarianSpineSpeed.Instant;
+    }
+
+    internal void NeedleHitStarted(long occurrence, int hitIndex)
+    {
+        if (!AcceptFollowThrough() || Pose != LibrarianSpinePose.Card || occurrence != _occurrenceId
+            || _semantic is not ("attack_stitch" or "stitch_low" or "stitch_high")) return;
+        // A genuine subsequent hit moves the wrist again. No card play or release event is sent.
+        StartBody(hitIndex % 2 == 1 ? "stitch_low" : "stitch_high", occurrence, muteEvents: true);
+    }
+
+    internal void FinishScore()
+    {
+        if (!AcceptFollowThrough() || !(Pose == LibrarianSpinePose.RoomIdle ||
+            Pose == LibrarianSpinePose.Card && _semantic == "cast_score")) return;
+        Pose = LibrarianSpinePose.Card;
+        StartBody("score_coda", 0, muteEvents: true);
+    }
+
     internal void MerchantPurchaseConfirmed(long occurrenceId)
     {
         if (_disposed) return;
@@ -182,7 +251,8 @@ internal sealed class LibrarianSpinePoseDriver : IDisposable
         seen.Handled = true;
         if (!LibrarianSpineBank.IsCardGesture(semantic)) throw new ArgumentException("Unverified card motion route.", nameof(semantic));
         if (_deadLatch || Pose is LibrarianSpinePose.Hurt or LibrarianSpinePose.Reviving
-            || _settings.ReducedMotion || _settings.Speed == LibrarianSpineSpeed.Instant || _readContext().IsDead)
+            || (_settings.ReducedMotion && !LibrarianCardMotionCatalog.ByClip.ContainsKey(semantic))
+            || _settings.Speed == LibrarianSpineSpeed.Instant || _readContext().IsDead)
         {
             _suppressed++;
             Emit("card_suppressed", "consumed occurrence " + occurrenceId);
@@ -250,6 +320,18 @@ internal sealed class LibrarianSpinePoseDriver : IDisposable
     internal void BeforeUpdate()
     {
         if (_disposed) return;
+        if (_pageEntry is { } page)
+        {
+            if (page.IsComplete || (_pageRetiring && page.TrackTime >= .87f))
+                EndPageTurn(fade: false);
+            else if (_guideEntry is not null && page.TrackTime >= .76f)
+            {
+                // Keep ownership during the natural return. An empty entry already mixing
+                // down for .2s would cover the next card's early grip (To Be Continued).
+                float t = Math.Clamp((page.TrackTime - .76f) / .225f, 0f, 1f);
+                _guideEntry.Alpha = 1f - t * t * (3f - 2f * t);
+            }
+        }
         if (_returnPending)
         {
             _returnPending = false;
@@ -295,9 +377,7 @@ internal sealed class LibrarianSpinePoseDriver : IDisposable
                 _drawPending = false;
                 if (!_settings.ReducedMotion && _settings.Speed != LibrarianSpineSpeed.Instant && !_victorious)
                 {
-                    Pose = LibrarianSpinePose.Card;
-                    StartBody("book_flip", 0);
-                    Emit("actual_draw_page_turn", "coalesced real draws; no card execution or release");
+                    StartPageTurn();
                 }
             }
         }
@@ -311,6 +391,80 @@ internal sealed class LibrarianSpinePoseDriver : IDisposable
             _restoreExpressionPending = false;
             SetRestingExpression();
         }
+    }
+
+    private void StartPageTurn()
+    {
+        if (_pageEntry is not null) return;
+        _pageRetiring = false;
+        _pageEntry = StartOverlay("book_flip", out _pageTag);
+        _binding.PrimeOverlay(_bank.Resolve("book_guide", false).Track);
+        _guideEntry = StartOverlay("book_guide", out _guideTag);
+        Emit("actual_draw_page_turn", "independent leaf and fingertip contact over continuous breathing");
+    }
+
+    private float OverlayRate => _settings.Speed == LibrarianSpineSpeed.Fast ? 2f : 1f;
+
+    private ILibrarianSpineEntry StartOverlay(string name, out int tag, float phase = 0)
+    {
+        var clip = _bank.Resolve(name, false);
+        tag = LibrarianSpineEntryTags.Next();
+        _pending = new Pending(_generation, tag, clip.Name, clip.Track);
+        ILibrarianSpineEntry? entry = null;
+        try
+        {
+            entry = _binding.SetAnimation(clip.Name, false, clip.Track);
+            if (!_pending.Started || entry.TagBits != tag)
+                throw new InvalidOperationException("Page overlay identity was not registered.");
+            entry.DisableMixingCallbacks();
+            entry.TimeScale = OverlayRate;
+            entry.MixDuration = clip.MixIn / OverlayRate;
+            entry.TrackTime = phase;
+            return entry;
+        }
+        catch { entry?.Dispose(); throw; }
+        finally { _pending = null; }
+    }
+
+    private void ReleaseGuide(float duration)
+    {
+        if (_guideEntry is null) return;
+        if (duration > 0)
+            _binding.FadeTrackIfOwned(_guideEntry.Track, _guideTag, duration / OverlayRate);
+        else
+            _binding.ClearTrackIfOwned(_guideEntry.Track, _guideTag);
+        _guideEntry.Dispose();
+        _guideEntry = null;
+    }
+
+    private void EndPageTurn(bool fade)
+    {
+        bool settle = fade && !_deadLatch && !_settings.ReducedMotion && _settings.Speed != LibrarianSpineSpeed.Instant;
+        ReleaseGuide(settle ? .075f : 0f);
+        if (_pageEntry is null) return;
+        if (settle)
+        {
+            if (_pageRetiring) return;
+            float phase = _pageEntry.TrackTime;
+            var retract = _bank.Resolve("book_retract", false);
+            if (phase > .10f && phase < .87f && _binding.CurrentTag(_pageEntry.Track) == _pageTag)
+            {
+                // A conventional fade blends the airborne mesh back to the right pile.
+                // Reverse only a page still being lifted. After the crest, finish towards the left.
+                if (phase < retract.Duration)
+                {
+                    _pageEntry.Dispose();
+                    _pageEntry = StartOverlay("book_retract", out _pageTag, retract.Duration - phase);
+                }
+                _pageEntry.TimeScale = 2.35f * OverlayRate;
+                _pageRetiring = true;
+                return;
+            }
+        }
+        _binding.ClearTrackIfOwned(_pageEntry.Track, _pageTag);
+        _pageEntry.Dispose();
+        _pageEntry = null;
+        _pageRetiring = false;
     }
 
     // Synchronous Started may precede set_animation's return. Only a strict pending transition may tag it.
@@ -374,7 +528,6 @@ internal sealed class LibrarianSpinePoseDriver : IDisposable
         if (_disposed || _insideMutation || _body is null) return;
         if (_clip?.Loop == true && _holds.Count == 0 && _events.Count == 0 && _completeGeneration is null) return;
         if (_binding.CurrentTag(0) != _bodyTag) return;
-        _lastTrackTime = _body.TrackTime;
         EnforceHolds();
     }
 
@@ -383,7 +536,10 @@ internal sealed class LibrarianSpinePoseDriver : IDisposable
     internal void AfterWorldTransforms()
     {
         if (_disposed || _insideMutation || _body is null || _binding.CurrentTag(0) != _bodyTag) return;
-        _lastTrackTime = _body.TrackTime;
+        float time = _body.TrackTime;
+        if (_clip?.Loop == true) _idleSeconds = time;
+        else _idleSeconds += Math.Max(0, time - _lastTrackTime);
+        _lastTrackTime = time;
         if (_preparePending)
         {
             _preparePending = false;
@@ -393,12 +549,12 @@ internal sealed class LibrarianSpinePoseDriver : IDisposable
             if (e.Generation == _generation && e.Tag == _bodyTag && !_muteCosmeticEvents)
             {
                 Emit("cosmetic_event", e.Event);
-                if (e.Event == (_semantic == "attack" ? "attack_release" : "cast_release")
+                if (e.Event == (LibrarianSpineBank.IsAttackGesture(_semantic) ? "attack_release" : "cast_release")
                     && !_releaseSent && _cardToken is not null)
                 {
                     _releaseSent = true;
                     Cue(LibrarianSpineCueStage.Release);
-                    if (_semantic == "attack" && !_victorious) { _pendingExpression = "expression_narrowed"; _expressionUntil = _body.TrackTime + .20f; }
+                    if (LibrarianSpineBank.IsAttackGesture(_semantic) && !_victorious) { _pendingExpression = "expression_narrowed"; _expressionUntil = _body.TrackTime + .20f; }
                 }
             }
         // The fixed native host can omit animation_event broadcasts while this entry visibly
@@ -410,9 +566,9 @@ internal sealed class LibrarianSpinePoseDriver : IDisposable
             _releaseSent = true;
             Cue(LibrarianSpineCueStage.Release);
             Emit("phase_release", "current entry crossed pinned authored marker " + authoredRelease);
-            if (_semantic == "attack" && !_victorious) { _pendingExpression = "expression_narrowed"; _expressionUntil = _body.TrackTime + .20f; }
+            if (LibrarianSpineBank.IsAttackGesture(_semantic) && !_victorious) { _pendingExpression = "expression_narrowed"; _expressionUntil = _body.TrackTime + .20f; }
         }
-        if (_resultConfirmed && _releaseSent && _semantic == "power")
+        if (_resultConfirmed && _releaseSent && (_semantic == "power" || LibrarianCardMotionCatalog.IsPower(_semantic)))
         {
             _resultConfirmed = false;
             _pendingExpression = "expression_star";
@@ -478,13 +634,19 @@ internal sealed class LibrarianSpinePoseDriver : IDisposable
         if (_deadLatch) return;
         Pose = LibrarianSpinePose.RoomIdle;
         _settings = _readSettings();
-        StartBody(LibrarianSpineBank.ReturnSemantic(_readContext(), _settings), 0);
+        string semantic = LibrarianSpineBank.ReturnSemantic(_readContext(), _settings);
+        var idle = _bank.Resolve(semantic, _settings.ReducedMotion);
+        if (_body is not null && _clip == idle) return;
+        float phase = idle.Loop && idle.Duration > 0 ? _idleSeconds % idle.Duration : 0;
+        StartBody(semantic, 0, phase: phase);
         SetRestingExpression();
     }
 
     private void StartBody(string semantic, long occurrenceId, float phase = 0, bool terminal = false, bool muteEvents = false)
     {
         if (_disposed) return;
+        _drawPending = false;
+        EndPageTurn(fade: true);
         CancelVisual();
         _returnPending = false;
         _expressionUntil = -1;
@@ -613,6 +775,7 @@ internal sealed class LibrarianSpinePoseDriver : IDisposable
         _generation++; // Invalidate before detaching, clearing tracks or releasing wrappers.
         _disposed = true;
         _binding.DisconnectListeners();
+        EndPageTurn(fade: false);
         _pending = null;
         _completeGeneration = null;
         _events.Clear();
